@@ -55,7 +55,7 @@ Reprendre tous les champs de l’exemple. Les nombres doivent être des nombres 
 | `audio.notes`, `audio.musicPreset` | saisie libre et custom, ou texte exact et identifiant de musics.json |
 | `audio.sample` | null ou objet avec name et sha256 en hexadécimal minuscule, obligatoire en mode sample |
 | `rhythmTrack` | identifiant de rhythm-tracks.json ou null pour la partition interne |
-| `export` | profil fixe de l’exemple, dimensions en pixels, cadence en images/s, sampleRate en Hz et débits en bits/s |
+| `export` | profil complet parmi les quatre valeurs ci-dessous, dimensions en pixels, cadence en images/s, sampleRate en Hz et débits en bits/s |
 
 Cinq options supplémentaires de `physics` sont facultatives et accessibles par JSON. Merge Arena accepte `mergeGrowthPercent` de 1 à 100 % (25 par défaut). Hell Yeah v2 accepte `obstacleBarrierCount` de 1 à 12 (6), `obstacleBarrierHP` de 1 à 100 points (4), `obstacleRampCount` de 1 à 20 (9), tous entiers, et `obstacleHpIncrease` strictement positif jusqu’à 20 points par barrière (1). Les réglages s’appliquent selon les mécaniques propres au mode.
 
@@ -78,7 +78,7 @@ const { blob, manifest } = await job;
 
 `normalizeConfig(obj)` valide et copie les champs, `loadConfig(text)` analyse puis normalise, `serializeConfig(obj)` produit le JSON. Les références aux bibliothèques sont vérifiées séparément à la restauration et au rendu. Fournir `tracks` pour une partition nommée, `presets` pour une mélodie nommée et `sampleFile` (File local) en mode sample. Le navigateur doit prendre en charge WebCodecs, Web Audio et Web Crypto sur localhost ou en contexte sécurisé.
 
-La promesse rend un Blob WebM et un manifeste sérialisable contenant `engineVersion`, `simulationHz`, la configuration complète, son empreinte `configSha256`, `trackSha256` et la référence `sample`. Les empreintes JSON portent sur JSON.stringify en UTF-8 dans l’ordre des clés fourni. Conserver le manifeste avec la vidéo et archiver les ressources correspondantes. La fonction ne télécharge rien. L’interface télécharge seulement la vidéo.
+La promesse rend un Blob WebM et un manifeste sérialisable contenant `engineVersion`, `profile`, `simulationHz`, la configuration complète, son empreinte `configSha256`, `trackSha256` et la référence `sample`. Les empreintes JSON portent sur JSON.stringify en UTF-8 dans l’ordre des clés fourni. Conserver le manifeste avec la vidéo et archiver les ressources correspondantes. La fonction ne télécharge rien. L’interface télécharge seulement la vidéo.
 
 Pour annuler, appeler `controller.abort()` avant la résolution. L’annulation est coopérative et peut attendre la fin d’une opération native. La promesse rejette avec AbortError par défaut. Les autres erreurs sont propagées à l’appelant. Chaque session possède son moteur, son Canvas détaché, sa partition copiée et sa liste d’événements. L’interface suspend temporairement un aperçu actif et le reprend à la fin, sans réinitialiser ses balles ou ses compteurs.
 
@@ -129,7 +129,47 @@ L'API commune expose `engine.newBall`, `engine.populate`, `engine.bump`, `engine
 
 ## Export
 
-Le moteur calcule quatre pas à 120 Hz entre deux images. Mediabunny assemble la vidéo VP8 à 30 images/s (540 × 960) et le son stéréo Opus à 48 kHz dans un WebM.
+Dans **Paramètres → Export → Profil vidéo WebM**, choisir une résolution et une cadence. L’aperçu reste en 540 × 960. La barre sous les commandes affiche la phase, les images calculées et le temps écoulé. Après la dernière image, attendre la reconstruction audio et la finalisation. L’export vérifie la disponibilité de VP8 et Opus avec WebCodecs et signale tout refus du profil.
+
+| Profil JSON et exemple | Dimensions | Images/s | Pas par image | Débit vidéo cible |
+|---|---:|---:|---:|---:|
+| [sd30](examples/plinko.json) | 540 × 960 | 30 | 4 | 3 Mbit/s |
+| [hd30](examples/plinko-hd30.json) | 720 × 1280 | 30 | 4 | 5 Mbit/s |
+| [fullhd30](examples/plinko-fullhd30.json) | 1080 × 1920 | 30 | 4 | 9 Mbit/s |
+| [fullhd60](examples/plinko-fullhd60.json) | 1080 × 1920 | 60 | 2 | 15 Mbit/s |
+
+Chaque exemple est un fichier complet de cinq secondes. Le format reste `schemaVersion: 1`. Une ancienne configuration sans `export.profile` est interprétée comme `sd30` et doit conserver les valeurs historiques. Le champ est explicite à la sauvegarde. Les valeurs de résolution, cadence, codecs et débits doivent correspondre à l’identifiant. Utiliser le bloc `export` complet de l’exemple souhaité. Les versions antérieures du studio peuvent refuser ce nouveau champ.
+
+Le moteur 2.3.0 conserve le monde logique 540 × 960 et les 120 Hz. Le Canvas d’export dessine directement à la résolution finale avec une échelle de 1, 4/3 ou 2. Les flous sont ajustés séparément. La première image correspond à t=0. L’horodatage des événements audio se fait à l’émission et la simulation couvre le dernier intervalle jusqu’à la durée demandée. Mediabunny assemble le WebM VP8 et la piste stéréo Opus à 48 kHz et 128 kbit/s.
+
+Pour piloter le rendu depuis le code, reprendre l’exemple de la section « Rendu interne » et sélectionner un objet de `profiles`. Le rappel `onProgress` est facultatif.
+
+```js
+const { profiles } = await import("/src/core/config.js");
+const fullHD = profiles.find(p => p.profile === "fullhd60");
+const result = await renderConfiguration({ ...config, export: fullHD }, {
+  tracks, presets,
+  onProgress({ phase, completed, total, elapsedMs }) {
+    if (completed % 60 === 0) console.log(phase, completed, total, elapsedMs);
+  }
+});
+```
+
+### Vérification des exports
+
+Exécuter `node tests/benchmark.mjs` à la racine pour reproduire les quatre rendus courts et celui de 65 secondes en Full HD 30. Le script démarre Vite localement et lance Edge ou Chromium via Playwright. Il écrit les vidéos, mesures JSON avec manifeste et captures à deux secondes dans un sous-dossier horodaté de `renders/mission-004/`, ignoré par Git. Le chronomètre mesure l’appel à `renderConfiguration`, hors sauvegarde et vérification. Le script rouvre chaque fichier enregistré et décode les deux pistes en entier. La durée du conteneur peut dépasser légèrement celle des images en raison de la fin de piste Opus.
+
+Mesures locales sur Edge 159.0.4402.78, Plinko, six balles, seed `studio-003`. Une exécution par profil, sans moyenne ni garantie de performance.
+
+| Profil | Durée demandée | Durée du conteneur | Temps de rendu | Octets | Images décodées |
+|---|---:|---:|---:|---:|---:|
+| sd30 | 5 s | 5,013 s | 1,295 s | 1 073 694 | 150 |
+| hd30 | 5 s | 5,013 s | 0,837 s | 1 693 162 | 150 |
+| fullhd30 | 5 s | 5,013 s | 1,286 s | 3 019 761 | 150 |
+| fullhd60 | 5 s | 5,013 s | 2,407 s | 5 499 815 | 300 |
+| fullhd30 | 65 s | 65,013 s | 24,150 s | 41 437 778 | 1 950 |
+
+Les fichiers et le tampon audio sont assemblés en mémoire. Le champ `maxHeap` échantillonne le tas JavaScript pendant le rendu lorsque le navigateur l’expose. Il exclut notamment les allocations natives de l’encodeur et la mémoire graphique. Le banc désactive la surveillance Vite pour éviter un verrouillage Windows lors de l’écriture de gros fichiers.
 
 ## Structure
 

@@ -406,7 +406,7 @@ export function draw(e, c) {
       c.save();
 
       c.shadowColor = segment.color;
-      c.shadowBlur = 6;
+      c.shadowBlur = 6 * e.renderScale;
 
       line(
         c,

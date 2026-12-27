@@ -2,19 +2,19 @@ import { buildCatalog } from "../catalog.js";
 import { normalizeSeed } from "./random.js";
 
 export const games = buildCatalog(import.meta.glob("../games/*.js", { eager: true }));
-export const profile = Object.freeze({
-  "width": 540,
-  "height": 960,
-  "fps": 30,
-  "format": "webm",
-  "videoCodec": "vp8",
-  "audioCodec": "opus",
-  "sampleRate": 48000,
-  "videoBitrate": 3000000,
-  "audioBitrate": 128000
-});
+function webm(profile, width, height, fps, videoBitrate) {
+  return Object.freeze({ profile, width, height, fps, videoBitrate,
+    format: "webm", videoCodec: "vp8", audioCodec: "opus", sampleRate: 48000, audioBitrate: 128000 });
+}
+
+export const profiles = Object.freeze([
+  webm("sd30", 540, 960, 30, 3_000_000),
+  webm("hd30", 720, 1280, 30, 5_000_000),
+  webm("fullhd30", 1080, 1920, 30, 9_000_000),
+  webm("fullhd60", 1080, 1920, 60, 15_000_000),
+]);
 export const storageKey = "bounce-lab.config.v1";
-export const engineVersion = "2.2.1";
+export const engineVersion = "2.3.0";
 
 const ranges = {
   count: [1, 2560, 1], gravity: [0, 1000, 10], speed: [0.2, 3, 0.1],
@@ -81,6 +81,12 @@ export function normalizeConfig(input) {
   check(a.audioMode !== "sample" || a.sample, "Référence de sample manquante");
   check(c.rhythmTrack === null || (typeof c.rhythmTrack === "string" && c.rhythmTrack.trim()),
     "rhythmTrack invalide");
+  // V1 before 2.3 only allowed 540 × 960 at 30 fps.
+  if (c.export && !Object.hasOwn(c.export, "profile") && typeof c.export === "object") {
+    c.export.profile = profiles[0].profile;
+  }
+  const profile = profiles.find(p => p.profile === c.export?.profile);
+  check(profile, "Profil d’export inconnu");
   fields(c.export, "export", Object.keys(profile));
   for (const key of Object.keys(profile)) check(c.export[key] === profile[key], "export." + key + " incompatible");
   return c;
@@ -100,7 +106,7 @@ export function settingsFrom(c) {
   return { ...c.physics, ...c.visual, duration: c.duration, audioMode, volume, instrument, notes };
 }
 
-export function captureConfig(engine, musicPreset, sample) {
+export function captureConfig(engine, musicPreset, sample, profile = profiles[0]) {
   const s = engine.settings;
   const physics = { collisions: s.collisions };
   for (const k of [...Object.keys(ranges), ...Object.keys(extras)]) {
@@ -144,6 +150,6 @@ export function matchesSample(ref, actual) {
 
 export async function createManifest(config, track) {
   const hash = data => sha256(new TextEncoder().encode(JSON.stringify(data)));
-  return { engineVersion, simulationHz: 120, config, configSha256: await hash(config),
+  return { engineVersion, simulationHz: 120, profile: config.export.profile, config, configSha256: await hash(config),
     trackSha256: track ? await hash(track) : null, sample: config.audio.sample };
 }

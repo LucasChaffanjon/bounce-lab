@@ -26,6 +26,7 @@
   },
   "rhythmTrack": "walls-arpeggio",
   "export": {
+    "profile": "sd30",
     "width": 540,
     "height": 960,
     "fps": 30,

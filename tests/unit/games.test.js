@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { Engine } from "../../src/core/engine.js";
+import { profiles } from "../../src/core/config.js";
 import tracks from "../../public/rhythm-tracks.json";
 
 const modules = import.meta.glob("../../src/games/*.js", { eager: true });
@@ -121,4 +122,18 @@ test("deux moteurs entrelacés conservent leurs propres flux", () => {
   reference.setMode(game);
   simulate(reference, 4);
   expect(b.random()).toBe(reference.random());
+});
+
+test.each(Object.values(modules))("$id — état et événements des quatre profils", game => {
+  let reference;
+  for (const { width, height, fps } of profiles) {
+    const engine = makeEngine("multi-profile");
+    Object.assign(engine.canvas, { width, height });
+    engine.ctx.canvas = engine.canvas;
+    const events = observe(engine);
+    engine.setMode(game);
+    const state = simulate(engine, 120 / fps);
+    reference ??= { state, events };
+    expect({ state, events }).toEqual(reference);
+  }
 });

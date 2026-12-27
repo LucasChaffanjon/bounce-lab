@@ -9,12 +9,12 @@ import {
 
 import { Engine } from "./engine.js";
 import { games, normalizeConfig, settingsFrom, resolveTrack, validatePreset, createManifest,
-  matchesSample, sampleReference, profile } from "./config.js";
+  matchesSample, sampleReference, profiles } from "./config.js";
 import { parseNotes } from "./audio.js";
 
-const FPS = profile.fps;
+import { W, H } from "./utils.js";
 const SIM_FPS = 120;
-const SAMPLE_RATE = profile.sampleRate;
+const SAMPLE_RATE = profiles[0].sampleRate;
 
 // =============================================
 // AUDIO HORS TEMPS RÉEL
@@ -163,10 +163,35 @@ async function renderAudio(events, settings, audio, duration) {
 }
 
 // =============================================
+export async function checkEncoders(profile) {
+  const { width, height, fps, videoCodec, audioCodec, videoBitrate, audioBitrate } = profile;
+  const label = `${width} × ${height} à ${fps} images/s`;
+  try {
+    if (!globalThis.OfflineAudioContext) throw new Error("OfflineAudioContext absent");
+    const video = await globalThis.VideoEncoder?.isConfigSupported({
+      codec: videoCodec, width, height, framerate: fps, bitrate: videoBitrate,
+    });
+    if (!video?.supported) throw new Error("encodeur VP8 indisponible");
+    const audio = await globalThis.AudioEncoder?.isConfigSupported({
+      codec: audioCodec, numberOfChannels: 2, sampleRate: SAMPLE_RATE, bitrate: audioBitrate,
+    });
+    if (!audio?.supported) throw new Error("encodeur Opus indisponible");
+  } catch (error) {
+    throw new Error(`Profil ${label} non pris en charge — ${error.message}`);
+  }
+}
+
 /** Browser API. Returns a WebM Blob and its manifest, without touching the UI. */
-export async function renderConfiguration(input, { tracks = [], presets = [], sampleFile, signal } = {}) {
+export async function renderConfiguration(input, { tracks = [], presets = [], sampleFile, signal, onProgress } = {}) {
   signal?.throwIfAborted();
   const config = normalizeConfig(input);
+  const profile = config.export;
+  const frames = config.duration * profile.fps;
+  const started = performance.now();
+  const report = (phase, completed) => onProgress?.({
+    phase, completed, total: frames, elapsedMs: performance.now() - started,
+  });
+  report("Préparation", 0);
   const track = resolveTrack(config, tracks);
   validatePreset(config, presets);
   const ref = config.audio.sample;
@@ -175,11 +200,11 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     if (!sampleFile || !matchesSample(ref, await sampleReference(sampleFile))) {
       throw new Error("Fichier audio manquant ou différent — " + ref.name);
     }
+  }
+  await checkEncoders(profile);
+  if (config.audio.audioMode === "sample") {
     const decoder = new OfflineAudioContext(2, 1, SAMPLE_RATE);
     sampleBuffer = await decoder.decodeAudioData(await sampleFile.arrayBuffer());
-  }
-  if (!window.VideoEncoder || !window.OfflineAudioContext) {
-    throw new Error("Encodage vidéo ou audio indisponible.");
   }
   signal?.throwIfAborted();
   const manifest = await createManifest(config, track);
@@ -199,9 +224,9 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
         });
       }
     });
+    engine.ctx.setTransform(profile.width / W, 0, 0, profile.height / H, 0, 0);
     engine.rhythmTrack = track;
     engine.setMode(games.find(game => game.id === config.game));
-    const frames = config.duration * FPS;
     const target = new BufferTarget();
 
     output = new Output({
@@ -225,7 +250,7 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
       }),
     });
 
-    output.addVideoTrack(video, { frameRate: FPS });
+    output.addVideoTrack(video, { frameRate: profile.fps });
 
     output.addAudioTrack(sound);
 
@@ -235,45 +260,18 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     // GÉNÉRATION DES IMAGES
     // ========================================
 
-    let exportedFrames = 0;
-
+    // setMode rendered t=0. Sample at i/fps, then advance the full interval.
+    // The final update delivers audio up to the end without encoding an extra frame.
     for (let i = 0; i < frames; i++) {
       signal?.throwIfAborted();
-
-      // 4 pas physiques à 120 Hz
-      // pour une image à 30 FPS.
-      if (i > 0) {
-        for (let j = 0; j < SIM_FPS / FPS; j++) {
-          engine.update(1 / SIM_FPS);
-        }
-      }
-
-      // Dessine la situation à cet instant.
+      await video.add(i / profile.fps, 1 / profile.fps);
+      for (let j = 0; j < SIM_FPS / profile.fps; j++) engine.update(1 / SIM_FPS);
       engine.render();
-
-      // L'instant vidéo ne dépend plus
-      // de performance.now() ni de Chrome.
-      await video.add(i / FPS, 1 / FPS);
-
-      exportedFrames++;
-
-      // Maintient l'interface réactive.
-      if (i % 15 === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      report("Vidéo", i + 1);
+      if (i % 15 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
-
     video.close();
-
-    if (!exportedFrames) {
-      throw new Error("Aucune image exportée.");
-    }
-
-    // ========================================
-    // RECONSTRUCTION AUDIO
-    // ========================================
-
-    const actualDuration = exportedFrames / FPS;
+    report("Audio", frames);
 
     // Les sons sont reconstruits à partir
     // des mêmes temps de simulation
@@ -283,7 +281,7 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
       events,
       engine.settings,
       { sampleBuffer },
-      actualDuration
+      config.duration
     );
 
     signal?.throwIfAborted();
@@ -296,6 +294,7 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     // ========================================
 
     signal?.throwIfAborted();
+    report("Finalisation", frames);
     await output.finalize();
     signal?.throwIfAborted();
 
@@ -303,6 +302,7 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
       throw new Error("Le fichier vidéo est vide.");
     }
 
+    report("Terminé", frames);
     return { blob: new Blob([target.buffer], { type: "video/webm" }), manifest };
   } finally {
     try {

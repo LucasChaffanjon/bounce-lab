@@ -154,7 +154,7 @@ export function draw(e,c) {
     c.stroke();c.setLineDash([]);
     for(const event of events){
       const near= Math.abs(e.elapsed*score.bpm/60%score.lengthBeats-event.beat)<0.12;
-      c.save();c.shadowColor=ball.color;c.shadowBlur=near?23:9;
+      c.save();c.shadowColor=ball.color;c.shadowBlur = (near ? 23 : 9) * e.renderScale;
       c.strokeStyle=ball.color;c.lineWidth=near?7:4;
       c.lineCap='round';c.beginPath();
       c.moveTo(event.x-24,event.y+3);c.lineTo(event.x+24,event.y+3);c.stroke();

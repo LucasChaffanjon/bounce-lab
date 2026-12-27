@@ -17,7 +17,8 @@ export function color(i) {
 }
 export function glow(ctx, color, blur = 16) {
   ctx.shadowColor = color;
-  ctx.shadowBlur = blur;
+  // Canvas shadows use device pixels even when the transform is scaled.
+  ctx.shadowBlur = blur * ((ctx.canvas?.width || W) / W);
 }
 export function line(ctx, x, y, xx, yy, color, width = 2) {
   ctx.strokeStyle = color;

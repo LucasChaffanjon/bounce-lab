@@ -53,7 +53,7 @@ test("manifeste lié au contenu de la configuration et de la partition", async (
   const b = await createManifest({ ...example, seed: "different" }, tracks[1]);
   expect(a.configSha256).not.toBe(b.configSha256);
   expect(a.trackSha256).not.toBe(b.trackSha256);
-  expect(a.engineVersion).toBe("2.2.1");
+  expect(a.engineVersion).toBe("2.3.0");
 });
 
 test("refus d’un préréglage absent ou incompatible avant encodage", async () => {

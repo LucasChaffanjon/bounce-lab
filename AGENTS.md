@@ -36,10 +36,11 @@
 
 ## Audio et export
 
-- Préserver les coordonnées logiques 540 × 960 et le ratio 9/16. Pour la HD, adapter la surface de rendu et la transformation du contexte, puis vérifier ombres, textes et traits.
-- L’export existant produit du WebM VP8/Opus à 30 images/s avec audio à 48 kHz. Conserver cette voie lors de l’ajout du MP4. Vérifier le conteneur et les pistes réellement encodées.
+- Préserver les coordonnées logiques 540 × 960 et les 120 Hz. Seul le Canvas dédié change de taille. Appliquer setTransform avant setMode. Ne pas remettre la matrice à zéro dans les jeux. Les coordonnées, polices et épaisseurs suivent la transformation. Multiplier les shadowBlur non nuls par engine.renderScale ou utiliser glow qui applique déjà ce facteur.
+- WebM VP8/Opus à 48 kHz. Profils sd30, hd30 et fullhd30 à quatre pas par image, fullhd60 à deux pas. Échantillonner à i/fps et avancer la simulation pendant toute la durée. Horodater le son à l’émission. Vérifier les encodeurs avant de rendre et préserver onProgress.
+- Le schéma v1 accepte le profil historique sans export.profile. Les nouvelles sauvegardes incluent l’identifiant et les paramètres cohérents. Les anciens lecteurs stricts peuvent refuser ce champ. Conserver le profil dans le manifeste et la persistance locale.
 - Chaque renderConfiguration de src/core/recorder.js crée son moteur et son Canvas détaché. Ne jamais lui passer le moteur d’aperçu. Conserver la copie des ressources, le nettoyage en finally, AbortSignal et le retour { blob, manifest } sans téléchargement automatique.
-- src/core/config.js définit le schéma v1, les plages, le catalogue et la version de reproduction 2.2.1. Synchroniser ces règles avec l’interface et examples/plinko.json. Valider les fichiers comme données JSON uniquement, puis vérifier les ressources avant application. Aucune exécution, URL ou lecture de chemin issu du JSON.
+- src/core/config.js définit le schéma v1, les plages, le catalogue et la version de reproduction 2.3.0. Synchroniser ces règles avec l’interface et les quatre exemples examples/plinko*.json. Valider les fichiers comme données JSON uniquement, puis vérifier les ressources avant application. Aucune exécution, URL ou lecture de chemin issu du JSON.
 - Persister uniquement les configurations valides sous bounce-lab.config.v1. Les échantillons sont référencés par nom et SHA-256. Ne pas stocker les binaires. Documenter les incompatibilités de schéma et de moteur avant de changer une version.
 - Tester les allers-retours des 18 modes, la restauration après rechargement, les références manquantes et l’identité de l’aperçu après succès, erreur et annulation. Vérifier le rendu direct avec partition et échantillon.
 
@@ -51,3 +52,4 @@
 - Contrôler positions finies, rayons positifs, impacts, éliminations, victoire et cas limites à grande vitesse. Vérifier les variantes indépendamment.
 - Tester silence, volume nul, rebond, mélodie, échantillon et partitions avec accords et boucles. Comparer aperçu et export.
 - Pour les changements vidéo, tester export court et long, arrêt anticipé, échec de codec et nouvel export. Décoder le fichier et contrôler dimensions, cadence, durée, pistes et synchronisation au début et à la fin.
+- Pour les profils de rendu, lancer node tests/benchmark.mjs et contrôler les rapports dans renders/mission-004. Distinguer durée du conteneur, nombre d’images et décodage complet des deux pistes. Examiner les PNG à deux secondes. Les médias et mesures locales restent hors Git.

@@ -131,7 +131,7 @@ export function drawBackground(e,c) {
 export function draw(e,c) {
   const m=e.wallMusic;if(!m)return;
   c.save();
-  c.strokeStyle='#69dfff';c.lineWidth=7;c.shadowColor='#40bff2';c.shadowBlur=14;
+  c.strokeStyle='#69dfff';c.lineWidth=7;c.shadowColor='#40bff2';c.shadowBlur = 14 * e.renderScale;
   c.strokeRect(AREA.left,AREA.top,AREA.right-AREA.left,AREA.bottom-AREA.top);
   c.shadowBlur=0;
   for(const v of m.voices){

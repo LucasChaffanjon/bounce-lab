@@ -1,6 +1,6 @@
 import "./style.css";
 import {
-  games, extras, storageKey, captureConfig, serializeConfig, loadConfig, settingsFrom,
+  games, extras, profiles, storageKey, captureConfig, serializeConfig, loadConfig, settingsFrom,
   resolveTrack, validatePreset, sampleReference, matchesSample,
 } from "./core/config.js";
 import { generateSeed, resolveSeed } from "./core/random.js";
@@ -74,7 +74,12 @@ ${range("count", "Nombre de balles", 1, 2560, 1)}${range(
   5,
   90,
   1
-)}<div class="hint">WebM 540 × 960 à 30 images/s avec son. Le calcul utilise un moteur indépendant.</div></aside></div>`;
+)}
+<div class="field"><label for="profile">Profil vidéo WebM</label>
+<select id="profile">${profiles.map(p =>
+  `<option value="${p.profile}">${p.width} × ${p.height} · ${p.fps} images/s</option>`
+).join("")}</select></div>
+<div class="hint">VP8 et Opus. Le calcul utilise un moteur indépendant. Les profils Full HD nécessitent davantage de temps et de mémoire.</div></aside></div>`;
 function range(key, label, min, max, step) {
   return `<div class="field"><div class="field-head"><label for="${key}">${label}</label><output id="${key}-value">${settings[key]}</output></div><input id="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${settings[key]}"></div>`;
 }
@@ -314,6 +319,7 @@ document.querySelector("#defaults").addEventListener("click", () => {
     notes: defaultNotes,
     duration: 20,
   });
+  profileSelect.selectedIndex = 0;
   musicPreset.value = "custom";
   syncSettings();
   save();
@@ -344,7 +350,12 @@ function download(blob, filename) {
   }
 }
 
+const profileSelect = document.querySelector("#profile");
 const record = document.querySelector("#record");
+const progress = document.createElement("progress");
+progress.hidden = true;
+progress.setAttribute("aria-label", "Images calculées");
+document.querySelector("#status").before(progress);
 record.addEventListener("click", async () => {
   if (recording) {
     controller.abort();
@@ -353,6 +364,8 @@ record.addEventListener("click", async () => {
   const running = engine.running;
   const acc = engine.acc;
   const label = record.textContent;
+  progress.hidden = false;
+  progress.value = 0;
   controller = new AbortController();
   recording = true;
   if (running) engine.setRunning(false);
@@ -365,12 +378,18 @@ record.addEventListener("click", async () => {
     status(`Export de ${settings.duration} s en cours…`);
     const { blob } = await renderConfiguration(snapshot(), {
       tracks: rhythmTracks, presets, sampleFile, signal: controller.signal,
+      onProgress({ phase, completed, total, elapsedMs }) {
+        progress.max = total;
+        progress.value = completed;
+        status(`${phase} · ${completed}/${total} images · ${(elapsedMs / 1000).toFixed(1)} s`);
+      },
     });
     download(blob, `bounce-lab-sync-${Date.now()}.webm`);
     status("Export terminé, téléchargement démarré.");
   } catch (err) {
     status(controller.signal.aborted ? "Export annulé." : "Enregistrement impossible — " + err.message);
   } finally {
+    progress.hidden = true;
     recording = false;
     controller = null;
     controls.inert = false;
@@ -428,7 +447,8 @@ rhythmSelect.addEventListener("change", () => {
   }
 });
 const notice = document.querySelector("#config-status");
-const snapshot = () => captureConfig(engine, musicPreset.value, sampleRef);
+const snapshot = () => captureConfig(engine, musicPreset.value, sampleRef,
+  profiles.find(p => p.profile === profileSelect.value));
 
 function save() {
   try {
@@ -452,6 +472,7 @@ function restore(c) {
   engine.seed = seedInput.value = c.seed;
   engine.rhythmTrack = track;
   rhythmSelect.value = c.rhythmTrack ?? "";
+  profileSelect.value = c.export.profile;
   musicPreset.value = c.audio.musicPreset;
   sampleRef = c.audio.sample;
   if (!matchesSample(sampleRef, loadedRef)) {

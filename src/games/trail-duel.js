@@ -242,7 +242,7 @@ export function draw(e, c) {
     c.save();
 
     c.shadowColor = ball.color;
-    c.shadowBlur = 15;
+    c.shadowBlur = 15 * e.renderScale;
     c.lineCap = "round";
 
     line(

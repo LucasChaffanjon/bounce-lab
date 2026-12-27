@@ -63,7 +63,7 @@ export function draw(e, c) {
     let [a, b] = e.platforms[i];
     c.save();
     c.shadowColor = i % 2 ? "#ff73ac" : "#76eaff";
-    c.shadowBlur = 14;
+    c.shadowBlur = 14 * e.renderScale;
     line(c, ...a, ...b, i % 2 ? "#ff73ac" : "#76eaff", 10);
     c.restore();
   }

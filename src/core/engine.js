@@ -15,7 +15,8 @@ export class Engine {
 
     this.onEvent = (event) => {
       if (event.type === "bounce" || event.type === "music-note") {
-        this.pendingAudioEvents.push(event);
+        // Timestamp at emission, independently of the next render.
+        this.pendingAudioEvents.push({ time: this.elapsed, ...event });
       } else {
         this.eventHandler?.(event);
       }
@@ -307,6 +308,10 @@ export class Engine {
   // RENDU CANVAS
   // ==========================================
 
+  get renderScale() {
+    return (this.canvas.width || W) / W;
+  }
+
   render() {
     const c = this.ctx;
 
@@ -408,7 +413,7 @@ export class Engine {
       c.font = "bold 37px system-ui";
 
       c.shadowColor = this.winner.color;
-      c.shadowBlur = 22;
+      c.shadowBlur = 22 * this.renderScale;
 
       c.fillText(`BALL ${this.winner.id + 1} WINS!`, W / 2, H / 2);
     }

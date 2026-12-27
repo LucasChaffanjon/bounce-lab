@@ -487,7 +487,7 @@ export function draw(e, c) {
     c.save();
 
     c.shadowColor = ramp.color;
-    c.shadowBlur = 6;
+    c.shadowBlur = 6 * e.renderScale;
 
     line(c, ramp.x1, ramp.y1, ramp.x2, ramp.y2, ramp.color, ramp.width);
 
