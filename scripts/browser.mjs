@@ -1,0 +1,99 @@
+import { chromium } from "@playwright/test";
+import { createServer } from "vite";
+import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { assertJob, root } from "./paths.mjs";
+
+export async function withStudio(task, signal) {
+  const server = await createServer({
+    root, configFile: false, logLevel: "error",
+    server: { host: "127.0.0.1", port: 5191, watch: null, hmr: false },
+  });
+  let browser;
+  const close = () => browser?.close().catch(() => {});
+  try {
+    signal?.throwIfAborted();
+    await server.listen();
+    browser = await chromium.launch({
+      channel: existsSync("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe") ? "msedge" : "chromium",
+      args: ["--enable-precise-memory-info"],
+      handleSIGINT: false, handleSIGTERM: false,
+    });
+    signal?.addEventListener("abort", close, { once: true });
+    signal?.throwIfAborted();
+    const page = await browser.newPage();
+    await page.goto(server.resolvedUrls.local[0]);
+    return await task(page, browser.version());
+  } finally {
+    signal?.removeEventListener("abort", close);
+    try { await browser?.close(); }
+    finally { await server.close(); }
+  }
+}
+
+// Playwright transfers the browser download to disk without serializing video bytes.
+export async function saveWebm(page, target, bytes) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60000 }),
+    page.evaluate(() => {
+      const a = document.createElement("a");
+      a.download = "bounce-lab.webm";
+      a.href = URL.createObjectURL(window.rendered);
+      window.url = a.href;
+      a.click();
+    }),
+  ]);
+  await download.saveAs(target);
+  if ((await stat(target)).size !== bytes) throw Error("Taille du WebM incorrecte");
+  await page.evaluate(() => {
+    URL.revokeObjectURL(window.url);
+    window.rendered = null;
+  });
+}
+
+export async function renderWebm(text, sample, target, signal, log) {
+  return withStudio(async (page, browser) => {
+    page.on("console", msg => {
+      if (msg.text().startsWith("WebM ")) log(msg.text());
+    });
+    if (sample) {
+      await page.evaluate(() => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.id = "local-resource";
+        document.body.append(input);
+      });
+      await page.locator("#local-resource").setInputFiles(sample);
+    }
+    const result = await page.evaluate(async text => {
+      const { loadConfig, validatePreset, resolveTrack } = await import("/src/core/config.js");
+      const { renderConfiguration } = await import("/src/core/recorder.js");
+      const tracks = await (await fetch("/rhythm-tracks.json")).json();
+      const presets = await (await fetch("/musics.json")).json();
+      const sampleFile = document.querySelector("#local-resource")?.files[0];
+      let config;
+      try {
+        config = loadConfig(text);
+        resolveTrack(config, tracks);
+        validatePreset(config, presets);
+        if (config.audio.audioMode === "sample" && !sampleFile) throw Error("Option --sample requise");
+      } catch (error) { return { invalid: error.message }; }
+      const start = performance.now();
+      const { blob, manifest } = await renderConfiguration(config, {
+        tracks, presets, sampleFile,
+        onProgress({ phase, completed, total }) {
+          if (phase !== "Vidéo" || completed % 150 === 0 || completed === total) {
+            console.log("WebM " + phase + " " + completed + "/" + total);
+          }
+        },
+      });
+      window.rendered = blob;
+      return { renderMs: performance.now() - start, bytes: blob.size, manifest };
+    }, text);
+    if (result.invalid) throw Object.assign(Error(result.invalid), { exitCode: 2 });
+    await assertJob(path.dirname(target));
+    await saveWebm(page, target, result.bytes);
+    return { ...result, browser };
+  }, signal);
+}

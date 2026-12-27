@@ -1,6 +1,52 @@
 # Bounce Lab Studio V2
 
-Studio local de vidéos satisfaisantes verticales (9:16), avec moteur 2D Canvas, audio Web Audio et export WebM hors temps réel.
+Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
+
+## Production MP4 locale V2.4
+
+Depuis la racine du dépôt, disposer de Node.js, des dépendances du projet (`npm ci` sur une installation neuve), d’Edge ou de Chromium déjà disponible pour Playwright, de FFmpeg avec libx264 et AAC et de FFprobe dans le PATH. Ouvrir un nouveau terminal après une installation Windows. La commande de rendu ne télécharge rien. Elle ouvre son propre serveur Vite sur la boucle locale et lance le navigateur sans fenêtre.
+
+```bash
+npm run render -- --config examples/plinko-fullhd30.json --output renders/example.mp4
+npm run render -- --config examples/plinko-fullhd60.json --output renders/mission-005/plinko-5s-fullhd60.mp4
+npm run render -- --config examples/plinko-65s.json --output renders/mission-005/plinko-65s-fullhd30.mp4
+```
+
+Choisir un nouveau nom à chaque exécution. Le MP4 et son voisin `nom.manifest.json` sont protégés contre l’écrasement. Seuls les chemins relatifs sous `renders/` sont admis pour la sortie, avec extension .mp4 et composants ordinaires sans traversée, lien symbolique ou jonction. La publication utilise des liens physiques exclusifs sur le même volume, par exemple NTFS. Les entrées doivent être des fichiers du projet. Les résultats restent hors Git.
+
+| Option supplémentaire | Effet |
+|---|---|
+| `--cpu` | Imposer libx264 sans essayer NVENC |
+| `--keep-webm` | Conserver le WebM source dans le dossier de travail indiqué à la fin |
+| `--sample chemin/impact.wav` | Fournir explicitement l’échantillon local du mode sample, identifié par son nom et son SHA-256 |
+
+Le JSON décrit toujours le profil WebM de simulation. Le moteur 2.3.0 et les quatre profils sont inchangés. La commande Node 2.4.0 valide la configuration avec le studio, appelle `renderConfiguration`, puis utilise le téléchargement Playwright pour écrire le WebM. Le navigateur conserve son tampon pendant le rendu. Le transfert vers Node évite une copie vidéo en Base64.
+
+FFmpeg utilise le flux WebM local pour produire H.264 yuv420p à cadence constante, AAC stéréo 48 kHz à 192 kbit/s et faststart. Si h264_nvenc est annoncé, la conversion réelle est tentée avec le préréglage p5 et CQ 19. En cas d’échec, la même source passe à libx264, préréglage fast et CRF 18. Le nom de l’encodeur, les tentatives et les erreurs apparaissent dans le journal et le manifeste.
+
+FFprobe compte les images et contrôle le conteneur, les codecs, les dimensions, le format de pixels, les cadences, les débuts de piste et les durées. Tolérances de 25 ms au début et 50 ms sur la durée. La commande vérifie que le bloc moov précède mdat et décode ensuite intégralement les pistes avec FFmpeg avant de publier le résultat. Les erreurs d’encodage ou de validation laissent les intermédiaires disponibles et un diagnostic dans `renders/.../.render-*/`.
+
+Le manifeste contient la configuration, les empreintes SHA-256 de la configuration, de la partition, du sample éventuel, du WebM et du MP4, la version du moteur, le commit et l’état Git si disponibles, les versions des outils et les mesures FFprobe. `renderMs` mesure la fonction de rendu, `conversionMs` comprend les éventuelles tentatives GPU et CPU, `validationMs` inclut les contrôles et l’empreinte finale. `totalMs` va du démarrage du script jusqu’à la fin des validations, avec préparation, transfert et fermeture du navigateur, hors démarrage npm et publication finale.
+
+| Code de sortie | Interprétation |
+|---|---|
+| 0 | MP4 et manifeste produits |
+| 2 | Arguments, chemin ou configuration refusés |
+| 3 | Outil indisponible, rendu ou conversion en échec |
+| 4 | Validation ou publication en échec |
+| 130 | Interruption traitée par la commande |
+
+Exécuter `npm run test:production` pour les tests locaux avec les vrais outils, en complément de `npm run test:all` et `npm run build`. Les fichiers de ces tests sont isolés dans des sous-dossiers uniques de `renders/`. Le test de repli force un refus de la première tentative, même sur une machine compatible NVENC.
+
+### Mesures de référence sur ce poste
+
+FFmpeg et FFprobe 9.1, Edge 159, Plinko, six balles et seed `studio-003`. Le pilote 580.92 de la RTX A2000 Laptop expose NVENC 13.0. Ce FFmpeg requiert 13.1 et a refusé l’encodage GPU. Les trois MP4 ont été encodés par libx264 et décodés entièrement.
+
+| Full HD | Rendu WebM | Conversion avec repli | Validation | Total | Octets |
+|---|---:|---:|---:|---:|---:|
+| 5 s à 30 images/s | 2,084 s | 0,920 s | 0,500 s | 4,810 s | 888 771 |
+| 5 s à 60 images/s | 3,034 s | 1,346 s | 0,806 s | 6,539 s | 977 702 |
+| 65 s à 30 images/s | 27,158 s | 7,127 s | 5,173 s | 40,918 s | 9 249 000 |
 
 ## Installation sur Mac (VS Code)
 

@@ -1,25 +1,14 @@
-import { chromium } from "@playwright/test";
-import { createServer } from "vite";
-import { existsSync } from "node:fs";
-import { mkdir, writeFile, stat } from "node:fs/promises";
+import { withStudio, saveWebm } from "../scripts/browser.mjs";
+import { mkdir, writeFile } from "node:fs/promises";
 import example from "../examples/plinko.json" with { type: "json" };
 
 const dir = "renders/mission-004/" + Date.now();
 await mkdir(dir, { recursive: true });
 console.log(dir);
-const server = await createServer({ server: { host: "127.0.0.1", port: 5191, watch: null } });
-let browser;
-try {
-  await server.listen();
-  browser = await chromium.launch({
-    channel: existsSync("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe") ? "msedge" : "chromium",
-    args: ["--enable-precise-memory-info"],
-  });
-  console.log(browser.version());
-  const page = await browser.newPage();
+await withStudio(async (page, version) => {
+  console.log(version);
   page.on("response", r => { if (!r.ok()) console.log(r.status(), r.url()); });
   page.on("console", msg => console.log(msg.text()));
-  await page.goto(server.resolvedUrls.local[0]);
   await page.evaluate(() => {
     const file = document.createElement("input");
     file.id = "verify";
@@ -45,20 +34,7 @@ try {
     }, { id, seconds, example });
     console.log(name, result.ms, result.bytes, result.maxHeap);
     await writeFile(name + ".json", JSON.stringify(result, null, 2));
-    const download = page.waitForEvent("download");
-    await page.evaluate(() => {
-      const a = document.createElement("a");
-      a.download = "test.webm";
-      a.href = URL.createObjectURL(window.rendered);
-      a.click();
-      window.url = a.href;
-    });
-    await (await download).saveAs(name + ".webm");
-    if ((await stat(name + ".webm")).size !== result.bytes) throw Error("Taille différente");
-    await page.evaluate(() => {
-      URL.revokeObjectURL(window.url);
-      window.rendered = null;
-    });
+    await saveWebm(page, name + ".webm", result.bytes);
     await page.locator("#verify").setInputFiles(name + ".webm");
     const { png, thumb, ...decoded } = await page.evaluate(async fps => {
       const { inspectVideo } = await import("/tests/decode.js");
@@ -75,7 +51,4 @@ try {
         decoded.audio !== "opus" || !decoded.audioBlocks || Math.abs(decoded.audioEnd - seconds) > 0.05 ||
         Math.abs(decoded.duration - seconds) > 0.05) process.exitCode = 1;
   }
-} finally {
-  await browser?.close();
-  await server.close();
-}
+});

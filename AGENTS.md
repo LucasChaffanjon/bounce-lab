@@ -44,6 +44,13 @@
 - Persister uniquement les configurations valides sous bounce-lab.config.v1. Les échantillons sont référencés par nom et SHA-256. Ne pas stocker les binaires. Documenter les incompatibilités de schéma et de moteur avant de changer une version.
 - Tester les allers-retours des 18 modes, la restauration après rechargement, les références manquantes et l’identité de l’aperçu après succès, erreur et annulation. Vérifier le rendu direct avec partition et échantillon.
 
+## Production MP4 V2.4
+
+- Conserver le moteur 2.3.0 et le schéma WebM v1 pour la simulation. La commande npm run render utilise scripts/render.mjs, les fonctions Playwright communes de scripts/browser.mjs et renderConfiguration dans le navigateur. Toujours fermer navigateur et serveur Vite local, y compris après panne.
+- Réserver les sorties à renders/ via scripts/paths.mjs. Refuser les traversées et les jonctions. Ne jamais écraser une vidéo ou un manifeste. Écrire dans un dossier de travail unique, publier après validation et conserver le diagnostic en cas d’échec.
+- Appeler FFmpeg et FFprobe installés via spawn avec arguments séparés et shell désactivé. Aucun exécutable ou chemin fourni par la configuration JSON. Préserver le repli libx264 et inscrire le résultat de chaque tentative dans le manifeste. Une présence dans la liste des encodeurs ne valide pas NVENC.
+- Lancer npm run test:production en complément des suites générales. Vérifier les deux pistes, le nombre d’images, le début et la durée, yuv420p, faststart, le décodage intégral et les empreintes SHA-256. Distinguer une tentative GPU refusée d’une mesure d’encodage GPU réussie.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.

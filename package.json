@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "render": "node scripts/render.mjs",
+    "test:production": "node --test tests/integration/production.test.mjs",
     "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:e2e",
