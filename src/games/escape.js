@@ -1,5 +1,5 @@
-import {W,H,TAU,drawRing,reflect,rand} from '../core/utils.js';
+import {W,H,TAU,drawRing,reflect} from '../core/utils.js';
 export const id='escape',name='Escape the Ring',description='Un anneau tourne : trouve la sortie.',category='Classiques';
-export function create(e){e.arena={x:W/2,y:490,r:205,gap:.44,angle:-Math.PI/2};e.populate(i=>e.newBall(W/2+rand(-55,55),480+rand(-55,55),{vx:rand(-180,180),vy:rand(-190,90)}))}
+export function create(e){e.arena={x:W/2,y:490,r:205,gap:.44,angle:-Math.PI/2};e.populate(i=>e.newBall(W/2+e.rand(-55,55),480+e.rand(-55,55),{vx:e.rand(-180,180),vy:e.rand(-190,90)}))}
 export function step(e,dt){let a=e.arena;a.angle+=e.settings.rotation*dt;for(const b of e.balls){if(!b.alive)continue;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,angle=Math.atan2(dy,dx);let delta=Math.atan2(Math.sin(angle-a.angle),Math.cos(angle-a.angle));if(Math.abs(delta)<a.gap/2){if(d>a.r+b.r){b.alive=false;e.bump(b,true);if(e.balls.every(b=>!b.alive))e.win(e.balls[e.balls.length-1])}continue}if(d+b.r>a.r&&d<a.r+b.r+25){let nx=-dx/d,ny=-dy/d;b.x=a.x+dx/d*(a.r-b.r-.3);b.y=a.y+dy/d*(a.r-b.r-.3);reflect(b,nx,ny,e.settings.elasticity);e.bump(b)}if(b.y>H+60||b.x< -60||b.x>W+60)b.alive=false}}
 export function draw(e,c){let a=e.arena;drawRing(c,a.x,a.y,a.r,'#76e9ff',9,a.angle+a.gap/2,a.angle+TAU-a.gap/2)}

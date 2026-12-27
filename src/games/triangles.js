@@ -2,7 +2,6 @@ import {
   W,
   H,
   TAU,
-  rand,
   reflect,
   poly,
   segmentHit,
@@ -45,9 +44,9 @@ export function create(e) {
       );
     }
   e.populate((i) =>
-    e.newBall(W / 2 + rand(-95, 95), H - 145 + rand(-35, 35), {
-      vx: rand(-225, 225),
-      vy: -rand(340, 440),
+    e.newBall(W / 2 + e.rand(-95, 95), H - 145 + e.rand(-35, 35), {
+      vx: e.rand(-225, 225),
+      vy: -e.rand(340, 440),
       r: Math.min(12, e.settings.ballSize),
     })
   );

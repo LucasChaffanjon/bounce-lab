@@ -1,4 +1,4 @@
-import { W, H, rand } from "../core/utils.js";
+import { W, H } from "../core/utils.js";
 
 export const id = "glass-break";
 export const name = "Glass Break";
@@ -48,8 +48,8 @@ export function create(e) {
     const x = CX + (i - (count - 1) / 2) * 12;
 
     const b = e.newBall(x, TOP - 85 - (i % 5) * 9, {
-      vx: rand(-110, 110),
-      vy: rand(30, 100),
+      vx: e.rand(-110, 110),
+      vy: e.rand(30, 100),
       r: Math.min(10, e.settings.ballSize),
     });
 
@@ -100,7 +100,7 @@ export function step(e, dt) {
       b.vy = -TRAMPOLINE_POWER;
 
       // Variation horizontale légère
-      b.vx += rand(-65, 65);
+      b.vx += e.rand(-65, 65);
 
       // Limiter la vitesse horizontale
       b.vx = Math.max(-280, Math.min(280, b.vx));

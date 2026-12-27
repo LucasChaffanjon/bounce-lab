@@ -1,6 +1,6 @@
 # Bounce Lab Studio V2
 
-Studio local de vidéos satisfaisantes verticales (9:16), avec moteur 2D Canvas, audio Web Audio et export MediaRecorder.
+Studio local de vidéos satisfaisantes verticales (9:16), avec moteur 2D Canvas, audio Web Audio et export WebM hors temps réel.
 
 ## Installation sur Mac (VS Code)
 
@@ -18,6 +18,81 @@ Studio local de vidéos satisfaisantes verticales (9:16), avec moteur 2D Canvas,
 
 **Important :** ouvrir `index.html` en double-cliquant ne fonctionne pas : les modules sont chargés par Vite.
 
+## Rejouer une simulation avec une seed
+
+Dans Paramètres, saisir une **Seed** puis valider avec Entrée ou quitter le champ. Une valeur différente relance la scène depuis son état initial. **Générer** propose une nouvelle seed. **Copier** copie la valeur active. Une saisie vide ou constituée d’espaces est remplacée par un entier aléatoire affiché en décimal. La seed reste active dans la session, y compris au changement de jeu et après rechargement local.
+
+Pour retrouver une séquence, conserver aussi le jeu, ses paramètres, la partition et la version du code. Repartir du début avec Réinitialiser après tout réglage. La seed ne mémorise ni ces réglages ni leurs modifications en cours de lecture. Les deux modes musicaux suivent la partition et peuvent rester identiques avec des seeds différentes.
+
+La seed est du texte sensible à la casse, sans espaces périphériques et normalisé en Unicode NFC. Ainsi, 0 est valide, 007 diffère de 7. Le moteur utilise un état de 32 bits par flux, donc des collisions entre seeds sont possibles. La reproductibilité porte sur les pas physiques et les événements dans le même environnement. Les pixels, le son direct, les fichiers encodés et les résultats entre navigateurs ne sont pas garantis identiques.
+
+L’export WebM repart du début avec la seed active et une copie des réglages. La lecture et les paramètres sont verrouillés pendant le calcul. Le bouton d’arrêt reste disponible.
+
+## Configuration JSON v1
+
+[Exemple Plinko prêt à importer](examples/plinko.json) — 6 balles, 5 secondes, seed `studio-003`. Utiliser **Importer une configuration JSON** puis **Exporter la configuration JSON** pour conserver les réglages. Un import valide démarre à zéro en pause. Un fichier invalide laisse l’aperçu en place. Le studio analyse uniquement des données JSON et refuse les propriétés inconnues.
+
+Le navigateur conserve la dernière configuration valide dans `localStorage` sous `bounce-lab.config.v1`, par origine (protocole, hôte et port). Une erreur de stockage ou de restauration est affichée dans le panneau. Le fichier JSON permet de changer de poste. La position de lecture, les compteurs, le presse-papiers et les fichiers binaires restent hors de la configuration.
+
+### Champs et unités
+
+Reprendre tous les champs de l’exemple. Les nombres doivent être des nombres JSON, les interrupteurs des booléens. Les plages comprennent leurs bornes sauf mention contraire.
+
+| Champ | Valeurs admises |
+|---|---|
+| `schemaVersion`, `game`, `seed` | 1, identifiant exact du catalogue, texte non vide normalisé |
+| `duration` | 5 à 90 secondes entières |
+| `physics.count` | 1 à 2 560 balles, minimum 2 en mode compétitif |
+| `physics.gravity` | 0 à 1 000 pixels logiques/s² par pas de 10 |
+| `physics.speed` | multiplicateur de déplacement 0,2 à 3 par pas de 0,1 |
+| `physics.elasticity` | coefficient 0,2 à 1 par pas de 0,01 |
+| `physics.ballSize` | rayon de base de 5 à 28 pixels logiques entiers |
+| `physics.growth` | croissance par rebond de 1 à 45 % entiers |
+| `physics.rotation` | vitesse de base 0 à 4 rad/s par pas de 0,1, modulée selon le jeu |
+| `physics.collisions`, `visual.trails` | booléens |
+| `audio.audioMode` | bounce, melody, sample ou off |
+| `audio.volume`, `audio.instrument` | gain 0 à 1 par pas de 0,01 et sine, triangle, square ou sawtooth |
+| `audio.notes`, `audio.musicPreset` | saisie libre et custom, ou texte exact et identifiant de musics.json |
+| `audio.sample` | null ou objet avec name et sha256 en hexadécimal minuscule, obligatoire en mode sample |
+| `rhythmTrack` | identifiant de rhythm-tracks.json ou null pour la partition interne |
+| `export` | profil fixe de l’exemple, dimensions en pixels, cadence en images/s, sampleRate en Hz et débits en bits/s |
+
+Cinq options supplémentaires de `physics` sont facultatives et accessibles par JSON. Merge Arena accepte `mergeGrowthPercent` de 1 à 100 % (25 par défaut). Hell Yeah v2 accepte `obstacleBarrierCount` de 1 à 12 (6), `obstacleBarrierHP` de 1 à 100 points (4), `obstacleRampCount` de 1 à 20 (9), tous entiers, et `obstacleHpIncrease` strictement positif jusqu’à 20 points par barrière (1). Les réglages s’appliquent selon les mécaniques propres au mode.
+
+Les échantillons restent locaux. Après rechargement, sélectionner à nouveau le fichier demandé. Un rendu en mode sample exige le nom et l’empreinte SHA-256 du fichier. Choisir un autre fichier dans le studio remplace la référence. Les partitions et préréglages nommés doivent être disponibles au chargement.
+
+### Rendu interne dans le navigateur
+
+Depuis un module du projet exécuté par Vite, ou depuis la console du serveur de développement à la racine, lancer directement un rendu sans clic.
+
+```js
+const { loadConfig } = await import("/src/core/config.js");
+const { renderConfiguration } = await import("/src/core/recorder.js");
+const config = loadConfig(await (await fetch("/examples/plinko.json")).text());
+const tracks = await (await fetch("/rhythm-tracks.json")).json();
+const presets = await (await fetch("/musics.json")).json();
+const controller = new AbortController();
+const job = renderConfiguration(config, { tracks, presets, signal: controller.signal });
+const { blob, manifest } = await job;
+```
+
+`normalizeConfig(obj)` valide et copie les champs, `loadConfig(text)` analyse puis normalise, `serializeConfig(obj)` produit le JSON. Les références aux bibliothèques sont vérifiées séparément à la restauration et au rendu. Fournir `tracks` pour une partition nommée, `presets` pour une mélodie nommée et `sampleFile` (File local) en mode sample. Le navigateur doit prendre en charge WebCodecs, Web Audio et Web Crypto sur localhost ou en contexte sécurisé.
+
+La promesse rend un Blob WebM et un manifeste sérialisable contenant `engineVersion`, `simulationHz`, la configuration complète, son empreinte `configSha256`, `trackSha256` et la référence `sample`. Les empreintes JSON portent sur JSON.stringify en UTF-8 dans l’ordre des clés fourni. Conserver le manifeste avec la vidéo et archiver les ressources correspondantes. La fonction ne télécharge rien. L’interface télécharge seulement la vidéo.
+
+Pour annuler, appeler `controller.abort()` avant la résolution. L’annulation est coopérative et peut attendre la fin d’une opération native. La promesse rejette avec AbortError par défaut. Les autres erreurs sont propagées à l’appelant. Chaque session possède son moteur, son Canvas détaché, sa partition copiée et sa liste d’événements. L’interface suspend temporairement un aperçu actif et le reprend à la fin, sans réinitialiser ses balles ou ses compteurs.
+
+## Tests de stabilisation
+
+Après `npm ci`, lancer les commandes depuis la racine du dépôt.
+
+- `npm test` exécute Vitest sur le catalogue et les 18 jeux. Chaque simulation dure 1 200 pas à 120 Hz avec un Canvas simulé, puis le moteur est réinitialisé.
+- `npm run test:e2e` lance Playwright sur le port 5187. Les tests couvrent les 18 sélections, la lecture, la pause, la seed, la copie simulée et les configurations JSON, le rechargement et l’isolation des exports en cas de succès, panne et annulation. Le rendu nécessite les encodeurs VP8 et Opus.
+- `npm run test:all` enchaîne les deux suites.
+- `npm run build` vérifie la compilation de production.
+
+Playwright utilise Edge si installé dans le chemin Windows prévu par `playwright.config.js`. Sinon, installer Chromium une fois avec `npx playwright install chromium`. Aucun serveur à lancer manuellement.
+
 ## Modes inclus
 
 - Cercle grandissant : taille augmentée au rebond.
@@ -34,7 +109,9 @@ Studio local de vidéos satisfaisantes verticales (9:16), avec moteur 2D Canvas,
 
 ## Ajouter un jeu avec un seul fichier JS
 
-Le catalogue est **automatique** : `import.meta.glob('./games/*.js', { eager: true })` dans `src/main.js` détecte les nouveaux modules. Il n'y a **aucun** tableau de modes à maintenir.
+Chaque `id` doit être unique. Les variantes utilisent désormais `hellyeah` et `color-infection-v2`. Les originaux conservent `obstacle` et `color-infection`. Sans `category` textuelle non vide, le catalogue classe le jeu dans **Autres**.
+
+Le catalogue est **automatique** : `import.meta.glob('../games/*.js', { eager: true })` dans `src/core/config.js` détecte les nouveaux modules. Il n'y a **aucun** tableau de modes à maintenir.
 
 Copie l'exemple `src/games/EXEMPLE_NOUVEAU_MODE.txt` dans un nouveau fichier, par ex. `src/games/mon-jeu.js`. Définis au moins `id`, `name`, `create(engine)` ; `step(engine, dt)` et `draw(engine, ctx)` sont recommandés. Sauvegarde, Vite recharge le studio.
 
@@ -52,15 +129,7 @@ L'API commune expose `engine.newBall`, `engine.populate`, `engine.bump`, `engine
 
 ## Export
 
-Le canvas 540 × 960 s'enregistre avec MediaRecorder et l'audio Web Audio, en temps réel. Le format est MP4 si supporté ou sinon WebM. Pour une compatibilité TikTok optimale, convertir éventuellement vers MP4/H.264 (par exemple avec FFmpeg).
-
-Commande optionnelle pour convertir après avoir installé FFmpeg :
-
-```bash
-ffmpeg -i bounce-lab.webm -c:v libx264 -pix_fmt yuv420p -c:a aac bounce-lab.mp4
-```
-
-Enregistrement limité à 5–90 secondes dans l'interface (paramètre ajustable dans `src/main.js`). L'export est à vitesse réelle, et dépend des codecs supportés par le navigateur.
+Le moteur calcule quatre pas à 120 Hz entre deux images. Mediabunny assemble la vidéo VP8 à 30 images/s (540 × 960) et le son stéréo Opus à 48 kHz dans un WebM.
 
 ## Structure
 
@@ -70,9 +139,10 @@ bounce-lab-studio/
 ├── package.json
 ├── README.md
 └── src/
-    ├── main.js             # interface + découverte automatique
+    ├── main.js             # interface et persistance JSON
     ├── style.css
     ├── core/
+    │   ├── config.js           # catalogue, validation et manifeste
     │   ├── engine.js       # physique, collisions et rendu
     │   ├── utils.js        # outils géométriques
     │   ├── audio.js        # effets sonores + notes + imports

@@ -1,4 +1,4 @@
-import { W, H, TAU, drawRing, rand } from "../core/utils.js";
+import { W, H, TAU, drawRing } from "../core/utils.js";
 
 import { updateDestructibleRings } from "../core/destructibleRings.js";
 
@@ -27,9 +27,9 @@ export function create(e) {
   }));
 
   e.populate(() =>
-    e.newBall(W / 2 + rand(-12, 12), H / 2 + rand(-12, 12), {
-      vx: rand(-210, 210),
-      vy: rand(-210, 210),
+    e.newBall(W / 2 + e.rand(-12, 12), H / 2 + e.rand(-12, 12), {
+      vx: e.rand(-210, 210),
+      vy: e.rand(-210, 210),
       r: Math.min(11, e.settings.ballSize),
     })
   );

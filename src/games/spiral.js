@@ -1,4 +1,4 @@
-import { W, H, TAU, drawRing, rand } from '../core/utils.js';
+import { W, H, TAU, drawRing } from '../core/utils.js';
 import { updateDestructibleRings } from '../core/destructibleRings.js';
 
 export const id = 'spiral';
@@ -15,8 +15,8 @@ export function create(e) {
     gap: .65
   }));
   e.populate(() => e.newBall(
-    W / 2 + rand(-15, 15), H / 2 + rand(-15, 15),
-    { vx: rand(-240, 240), vy: rand(-240, 240), r: Math.min(10, e.settings.ballSize) }
+    W / 2 + e.rand(-15, 15), H / 2 + e.rand(-15, 15),
+    { vx: e.rand(-240, 240), vy: e.rand(-240, 240), r: Math.min(10, e.settings.ballSize) }
   ));
 }
 

@@ -1,4 +1,4 @@
-import { W, H, TAU, rand, ringBounce, drawRing, line } from "../core/utils.js";
+import { W, H, TAU, ringBounce, drawRing, line } from "../core/utils.js";
 
 export const id = "trail-duel";
 export const name = "Trail Duel";
@@ -136,8 +136,8 @@ export function create(e) {
       W / 2 + Math.cos(angle) * 105,
       H / 2 + Math.sin(angle) * 105,
       {
-        vx: rand(-160, 160),
-        vy: rand(-160, 160),
+        vx: e.rand(-160, 160),
+        vy: e.rand(-160, 160),
         r: Math.min(14, e.settings.ballSize),
       }
     );

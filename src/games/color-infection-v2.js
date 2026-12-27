@@ -1,6 +1,6 @@
-import { W, H, TAU, rand, drawRing, line } from "../core/utils.js";
+import { W, H, TAU, drawRing, line } from "../core/utils.js";
 
-export const id = "color-infection";
+export const id = "color-infection-v2";
 export const name = "Color Infection v2";
 export const description =
   "Contamine les autres balles. La dernière couleur gagne !";
@@ -263,8 +263,8 @@ export function create(e) {
 
   e.populate((i) => {
     const angle = (TAU * i) / count;
-    const direction = angle + rand(-1, 1);
-    const speed = rand(150, 235);
+    const direction = angle + e.rand(-1, 1);
+    const speed = e.rand(150, 235);
 
     const ball = e.newBall(
       CX + Math.cos(angle) * 90,
@@ -335,7 +335,7 @@ export function step(e, dt) {
 
     if (!candidates.length) continue;
 
-    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    const selected = candidates[Math.floor(e.random() * candidates.length)];
 
     changes.set(ball, selected);
   }

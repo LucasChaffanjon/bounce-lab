@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "game": "plinko",
+  "seed": "studio-003",
+  "duration": 5,
+  "physics": {
+    "count": 6,
+    "gravity": 220,
+    "speed": 1,
+    "elasticity": 0.96,
+    "ballSize": 12,
+    "growth": 12,
+    "rotation": 0.8,
+    "collisions": true
+  },
+  "visual": {
+    "trails": true
+  },
+  "audio": {
+    "audioMode": "bounce",
+    "volume": 0.24,
+    "instrument": "sine",
+    "notes": "",
+    "musicPreset": "custom",
+    "sample": null
+  },
+  "rhythmTrack": "walls-arpeggio",
+  "export": {
+    "width": 540,
+    "height": 960,
+    "fps": 30,
+    "format": "webm",
+    "videoCodec": "vp8",
+    "audioCodec": "opus",
+    "sampleRate": 48000,
+    "videoBitrate": 3000000,
+    "audioBitrate": 128000
+  }
+}

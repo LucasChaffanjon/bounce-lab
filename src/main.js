@@ -1,17 +1,20 @@
 import "./style.css";
+import {
+  games, extras, storageKey, captureConfig, serializeConfig, loadConfig, settingsFrom,
+  resolveTrack, validatePreset, sampleReference, matchesSample,
+} from "./core/config.js";
+import { generateSeed, resolveSeed } from "./core/random.js";
 import { Engine } from "./core/engine.js";
 import { AudioEngine } from "./core/audio.js";
-import { Recorder } from "./core/recorder.js";
+import { renderConfiguration } from "./core/recorder.js";
 
-// Vite importe automatiquement chaque fichier *.js dans games/.
-// Un nouveau jeu s'ajoute donc en créant simplement src/games/mon-jeu.js.
-const modules = import.meta.glob("./games/*.js", { eager: true });
 const icons = {
   grow: "◉",
   escape: "◌",
   plinko: "▦",
   triangles: "△",
   obstacle: "↘",
+  hellyeah: "↘",
   cascade: "◎",
   spiral: "◍",
   "trail-duel": "⚔",
@@ -21,13 +24,6 @@ const icons = {
   "rhythm-bounce": "♫",
   "wall-melody": "▣",
 };
-const games = Object.values(modules)
-  .filter((g) => g.id && g.name && typeof g.create === "function")
-  .sort(
-    (a, b) =>
-      a.category.localeCompare(b.category, "fr") ||
-      a.name.localeCompare(b.name, "fr")
-  );
 const defaultNotes = "B4 C#5 D5 F#5 E5 F#5 A4 B4 C#5 D5 C#5 E5 F#5";
 const settings = {
   count: 5,
@@ -47,7 +43,7 @@ const settings = {
 };
 const app = document.querySelector("#app");
 app.innerHTML = `<div class="layout"><aside class="sidebar"><div class="logo"><span>◉</span> BOUNCE LAB</div><div class="version">STUDIO V2 · MODES MODULAIRES</div><div class="eyebrow">Bibliothèque de jeux</div><div id="game-list"></div><div class="hint">✧ Nouveau jeu ? Ajoute simplement un fichier <code>src/games/mon-jeu.js</code> : il apparaît automatiquement ici.</div><div class="footnote">Projet local · 100 % client · sans serveur distant</div></aside><main class="stage"><div class="stage-header"><div><h1 id="current-title">Bounce Lab</h1><p id="current-description"></p></div><span class="pill">● 9:16 VERTICAL</span></div><div class="canvas-shell"><canvas id="canvas" width="540" height="960"></canvas></div><div class="stage-actions"><button class="btn primary" id="play">▶ Démarrer</button><button class="btn" id="reset">↻ Réinitialiser</button><button class="btn record" id="record">● Enregistrer vidéo</button></div><div class="status" id="status">Clique sur Démarrer pour lancer la simulation.</div></main><aside class="controls"><div class="control-top"><h2>Paramètres</h2><button id="defaults">Valeurs par défaut</button></div><div class="eyebrow">PHYSIQUE</div>
-${range("count", "Nombre de balles", 1, 256, 1)}${range(
+${range("count", "Nombre de balles", 1, 2560, 1)}${range(
   "gravity",
   "Gravité",
   0,
@@ -78,7 +74,7 @@ ${range("count", "Nombre de balles", 1, 256, 1)}${range(
   5,
   90,
   1
-)}<div class="hint">Le fichier exporté est un <b>WebM ou MP4</b> selon ton navigateur. L'audio est enregistré avec la vidéo. Pour TikTok, convertir en MP4 si nécessaire.</div><div class="notice">La vidéo est capturée en temps réel à 540 × 960. Certains navigateurs peuvent imposer des limites d'enregistrement ou de codec.</div></aside></div>`;
+)}<div class="hint">WebM 540 × 960 à 30 images/s avec son. Le calcul utilise un moteur indépendant.</div></aside></div>`;
 function range(key, label, min, max, step) {
   return `<div class="field"><div class="field-head"><label for="${key}">${label}</label><output id="${key}-value">${settings[key]}</output></div><input id="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${settings[key]}"></div>`;
 }
@@ -95,9 +91,54 @@ const engine = new Engine(canvas, settings, (event) => {
     } !`;
   }
 });
-const recorder = new Recorder(engine, audio);
+let controller;
+let sampleFile;
+let sampleRef = null;
+let loadedRef = null;
 let recording = false;
 const status = (t) => (document.querySelector("#status").textContent = t);
+const controls = document.querySelector(".controls");
+controls.querySelector(".control-top").insertAdjacentHTML("afterend", `
+  <div class="field">
+    <div class="field-head"><label for="seed">Seed</label></div>
+    <input id="seed" type="text" autocomplete="off" spellcheck="false"
+      placeholder="Automatique si vide">
+    <button class="btn" id="copy-seed">Copier</button>
+    <button class="btn" id="new-seed">Générer</button>
+  </div>
+  <div class="field">
+    <button class="btn" id="export-config">Exporter la configuration JSON</button>
+    <button class="btn" id="import-config">Importer une configuration JSON</button>
+    <input hidden type="file" id="config-file" accept=".json,application/json">
+    <div class="notice" id="config-status" role="status"></div>
+  </div>`);
+const seedInput = document.querySelector("#seed");
+seedInput.value = engine.seed;
+
+function applySeed() {
+  const seed = resolveSeed(seedInput.value);
+  seedInput.value = seed;
+  if (seed !== engine.seed) engine.reset(seed);
+  save();
+}
+seedInput.addEventListener("change", applySeed);
+seedInput.addEventListener("keydown", event => {
+  if (event.key === "Enter") seedInput.blur();
+});
+document.querySelector("#new-seed").addEventListener("click", () => {
+  seedInput.value = generateSeed();
+  applySeed();
+});
+document.querySelector("#copy-seed").addEventListener("click", async () => {
+  applySeed();
+  try {
+    await navigator.clipboard.writeText(engine.seed);
+    status("Seed copiée.");
+  } catch {
+    seedInput.select();
+    status("Copie automatique indisponible. Copie la sélection au clavier.");
+  }
+});
 function menu() {
   const container = document.querySelector("#game-list");
   container.replaceChildren();
@@ -113,6 +154,7 @@ function menu() {
       if (recording) return;
       current = g;
       select();
+      save();
     });
     container.append(item);
   }
@@ -153,6 +195,7 @@ for (const key of ["collisions", "trails"])
     .addEventListener("change", (e) => (settings[key] = e.target.checked));
 // Chargement de la bibliothèque depuis public/musics.json.
 // Chaque ajout dans ce JSON apparaîtra automatiquement dans le menu.
+const presets = [];
 const musicPreset = document.querySelector("#musicPreset");
 async function loadMusicLibrary() {
   try {
@@ -174,6 +217,7 @@ async function loadMusicLibrary() {
         continue;
       if (usedIds.has(music.id)) continue;
       usedIds.add(music.id);
+      presets.push(music);
       const option = document.createElement("option");
       option.value = music.id;
       option.textContent = music.name;
@@ -204,31 +248,42 @@ for (const key of ["audioMode", "instrument", "notes"]) {
     }
   });
 }
-loadMusicLibrary();
+const musicReady = loadMusicLibrary();
 document.querySelector("#sample").addEventListener("change", async (e) => {
   let f = e.target.files?.[0];
   if (!f) return;
   try {
+    const ref = await sampleReference(f);
     await audio.loadSample(f);
+    sampleFile = f;
+    sampleRef = loadedRef = ref;
     document.querySelector("#sample-status").textContent = `Chargé : ${f.name}`;
     settings.audioMode = "sample";
     document.querySelector("#audioMode").value = "sample";
     status("Son personnalisé chargé.");
+    save();
   } catch (err) {
     status(`Erreur audio : ${err.message}`);
   }
 });
 async function play() {
+  if (recording) return;
+  applySeed();
   if (engine.running) {
     engine.setRunning(false);
     document.querySelector("#play").textContent = "▶ Reprendre";
     status("En pause.");
   } else {
+    if (settings.audioMode === "sample" && !matchesSample(sampleRef, loadedRef)) {
+      status("Fichier audio manquant. Importe le son demandé.");
+      return;
+    }
     try {
       await audio.unlock();
     } catch (err) {
       status("Audio non disponible : " + err.message);
     }
+    if (recording) return;
     engine.setRunning(true);
     document.querySelector("#play").textContent = "Ⅱ Pause";
     status("Simulation en cours.");
@@ -242,6 +297,7 @@ document.querySelector("#reset").addEventListener("click", () => {
 });
 document.querySelector("#defaults").addEventListener("click", () => {
   if (recording) return;
+  for (const key of Object.keys(extras)) delete settings[key];
   Object.assign(settings, {
     count: 5,
     gravity: 220,
@@ -258,6 +314,13 @@ document.querySelector("#defaults").addEventListener("click", () => {
     notes: defaultNotes,
     duration: 20,
   });
+  musicPreset.value = "custom";
+  syncSettings();
+  save();
+  status("Valeurs par défaut restaurées.");
+});
+
+function syncSettings() {
   for (const k in settings) {
     const el = document.getElementById(k);
     if (!el) continue;
@@ -266,33 +329,59 @@ document.querySelector("#defaults").addEventListener("click", () => {
     let out = document.getElementById(`${k}-value`);
     if (out) out.textContent = settings[k];
   }
-  musicPreset.value = "custom";
   audio.index = 0;
   select();
-  status("Valeurs par défaut restaurées.");
-});
-document.querySelector("#record").addEventListener("click", async () => {
+}
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+}
+
+const record = document.querySelector("#record");
+record.addEventListener("click", async () => {
   if (recording) {
-    recorder.stop();
+    controller.abort();
     return;
   }
+  const running = engine.running;
+  const acc = engine.acc;
+  const label = record.textContent;
+  controller = new AbortController();
+  recording = true;
+  if (running) engine.setRunning(false);
+  controls.inert = true;
+  document.querySelector("#game-list").inert = true;
+  document.querySelector("#play").disabled = true;
+  record.classList.add("recording");
+  record.textContent = "Annuler l’export";
   try {
-    await recorder.start(settings.duration, (value) => {
-      recording = value;
-      document.querySelector("#record").classList.toggle("recording", value);
-      document.querySelector("#record").textContent = value
-        ? "■ Arrêter l’enregistrement"
-        : "● Enregistrer vidéo";
-      document
-        .querySelectorAll(".game-item")
-        .forEach((x) => (x.disabled = value));
-      if (value) {
-        document.querySelector("#play").textContent = "Ⅱ Pause";
-        status(`Enregistrement de ${settings.duration}s, vidéo + son…`);
-      } else status("Enregistrement terminé : téléchargement démarré.");
+    status(`Export de ${settings.duration} s en cours…`);
+    const { blob } = await renderConfiguration(snapshot(), {
+      tracks: rhythmTracks, presets, sampleFile, signal: controller.signal,
     });
+    download(blob, `bounce-lab-sync-${Date.now()}.webm`);
+    status("Export terminé, téléchargement démarré.");
   } catch (err) {
-    status("Enregistrement impossible : " + err.message);
+    status(controller.signal.aborted ? "Export annulé." : "Enregistrement impossible — " + err.message);
+  } finally {
+    recording = false;
+    controller = null;
+    controls.inert = false;
+    document.querySelector("#game-list").inert = false;
+    document.querySelector("#play").disabled = false;
+    record.classList.remove("recording");
+    record.textContent = label;
+    if (running) {
+      engine.setRunning(true);
+      engine.acc = acc;
+    }
   }
 });
 // Partitions rythmiques : tempo, accords et trajectoires éditables dans un JSON.
@@ -319,6 +408,7 @@ async function loadRhythmTracks() {
       option.textContent = `${track.name} — ${track.bpm || 110} BPM`;
       rhythmSelect.append(option);
     }
+    rhythmSelect.append(new Option("Partition interne", ""));
     if (rhythmTracks.length) {
       engine.rhythmTrack = rhythmTracks[0];
       if (current?.scriptedMotion) engine.reset();
@@ -337,5 +427,86 @@ rhythmSelect.addEventListener("change", () => {
     status(`Partition chargée : ${engine.rhythmTrack?.name}`);
   }
 });
-loadRhythmTracks();
-select();
+const notice = document.querySelector("#config-status");
+const snapshot = () => captureConfig(engine, musicPreset.value, sampleRef);
+
+function save() {
+  try {
+    const json = serializeConfig(snapshot());
+    localStorage.setItem(storageKey, json);
+    notice.textContent = sampleRef && !matchesSample(sampleRef, loadedRef)
+      ? "Fichier audio manquant — " + sampleRef.name : "";
+  } catch (error) {
+    notice.textContent = "Configuration non sauvegardée — " + error.message;
+  }
+}
+
+function restore(c) {
+  const track = resolveTrack(c, rhythmTracks);
+  validatePreset(c, presets);
+  engine.setRunning(false);
+  document.querySelector("#play").textContent = "▶ Démarrer";
+  current = games.find(game => game.id === c.game);
+  for (const key of Object.keys(extras)) delete settings[key];
+  Object.assign(settings, settingsFrom(c));
+  engine.seed = seedInput.value = c.seed;
+  engine.rhythmTrack = track;
+  rhythmSelect.value = c.rhythmTrack ?? "";
+  musicPreset.value = c.audio.musicPreset;
+  sampleRef = c.audio.sample;
+  if (!matchesSample(sampleRef, loadedRef)) {
+    sampleFile = undefined;
+    loadedRef = audio.sampleBuffer = null;
+    audio.sampleName = "";
+    document.querySelector("#sample").value = "";
+  }
+  document.querySelector("#sample-status").textContent = sampleRef
+    ? (loadedRef ? "Chargé — " : "À sélectionner — ") + sampleRef.name
+    : "Aucun fichier chargé";
+  syncSettings();
+  save();
+}
+
+document.querySelector("#export-config").addEventListener("click", () => {
+  try {
+    const json = serializeConfig(snapshot());
+    download(new Blob([json], { type: "application/json" }), "bounce-lab.json");
+  } catch (err) { notice.textContent = err.message; }
+});
+const fileInput = document.querySelector("#config-file");
+document.querySelector("#import-config").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  try {
+    const config = loadConfig(await file.text());
+    if (recording) throw new Error("Export en cours");
+    restore(config);
+    status("Configuration importée.");
+  } catch (err) {
+    notice.textContent = "Import impossible — " + err.message;
+  } finally {
+    fileInput.value = "";
+  }
+});
+
+controls.addEventListener("input", event => {
+  if (event.target.type !== "file" && event.target !== seedInput) save();
+});
+controls.addEventListener("change", event => {
+  if (event.target.type !== "file") save();
+});
+
+app.inert = true;
+Promise.all([musicReady, loadRhythmTracks()]).then(() => {
+  select();
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved !== null) restore(loadConfig(saved));
+    else save();
+  } catch (err) {
+    notice.textContent = "Restauration impossible — " + err.message;
+  } finally {
+    app.inert = false;
+  }
+});

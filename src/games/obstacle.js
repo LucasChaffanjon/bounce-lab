@@ -1,4 +1,4 @@
-import { W, H, TAU, hitLine, line, drawRing, rand } from "../core/utils.js";
+import { W, H, TAU, hitLine, line, drawRing } from "../core/utils.js";
 export const id = "obstacle",
   name = "Hell yeah",
   description = "Sauts, rampes et barrières vers l’arrivée.",
@@ -24,8 +24,8 @@ export function create(e) {
     ],
   ];
   e.populate((i) =>
-    e.newBall(W / 2 + rand(-130, 130), 105 + rand(-30, 25), {
-      vx: rand(-160, 160),
+    e.newBall(W / 2 + e.rand(-130, 130), 105 + e.rand(-30, 25), {
+      vx: e.rand(-160, 160),
       vy: 0,
       r: Math.min(14, e.settings.ballSize),
     })

@@ -1,6 +1,6 @@
-import { W, H, rand, hitLine, line } from "../core/utils.js";
+import { W, H, hitLine, line } from "../core/utils.js";
 
-export const id = "obstacle";
+export const id = "hellyeah";
 export const name = "Hell Yeah v2";
 export const description =
   "Race through ramps, platforms and breakable barriers.";
@@ -284,7 +284,7 @@ function collideBarrier(e, ball, barrier) {
 
     // The ball continues through
     // the barrier after breaking it.
-    ball.vx += rand(-CONFIG.breakImpulse, CONFIG.breakImpulse);
+    ball.vx += e.rand(-CONFIG.breakImpulse, CONFIG.breakImpulse);
 
     e.effects.push({
       x: hitX,
@@ -353,9 +353,9 @@ export function create(e) {
   e.raceFinished = false;
 
   e.populate((i) => {
-    const ball = e.newBall(W / 2 + rand(-130, 130), 95 + rand(-25, 25), {
-      vx: rand(-175, 175),
-      vy: rand(-20, 30),
+    const ball = e.newBall(W / 2 + e.rand(-130, 130), 95 + e.rand(-25, 25), {
+      vx: e.rand(-175, 175),
+      vy: e.rand(-20, 30),
       r: Math.min(12, e.settings.ballSize),
     });
 

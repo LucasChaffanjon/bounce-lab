@@ -2,7 +2,6 @@ export const W = 540,
   H = 960,
   TAU = Math.PI * 2;
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export const rand = (a, b) => a + Math.random() * (b - a);
 export const palette = [
   "#58e4ff",
   "#fc65ad",

@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "vitest run tests/unit",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1"
   },
   "devDependencies": {
-    "vite": "^6.3.5"
+    "@playwright/test": "^1.66.1",
+    "vite": "^6.3.5",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "mediabunny": "^1.66.0"

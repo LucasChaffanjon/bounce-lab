@@ -1,3 +1,4 @@
+import { createRandom, resolveSeed } from "./random.js";
 import { W, H, TAU, color, glow, bgGrid } from "./utils.js";
 
 export class Engine {
@@ -5,6 +6,7 @@ export class Engine {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.settings = settings;
+    this.initRandom(settings.seed);
 
     this.eventHandler = onEvent;
 
@@ -50,7 +52,18 @@ export class Engine {
     this.reset();
   }
 
-  reset() {
+  initRandom(seed) {
+    this.seed = resolveSeed(seed);
+    this.random = createRandom(this.seed);
+    this.visualRandom = createRandom(this.seed, "visual");
+  }
+
+  rand(min, max) {
+    return min + this.random() * (max - min);
+  }
+
+  reset(seed = this.seed) {
+    this.initRandom(seed);
     this.elapsed = 0;
     this.acc = 0;
     this.impactCount = 0;
@@ -76,7 +89,7 @@ export class Engine {
       px: x,
       py: y,
 
-      vx: options.vx ?? (Math.random() - 0.5) * 130,
+      vx: options.vx ?? (this.random() - 0.5) * 130,
       vy: options.vy ?? 0,
 
       r: options.r ?? this.settings.ballSize,

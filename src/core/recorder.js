@@ -7,11 +7,14 @@ import {
   Quality,
 } from "mediabunny";
 
+import { Engine } from "./engine.js";
+import { games, normalizeConfig, settingsFrom, resolveTrack, validatePreset, createManifest,
+  matchesSample, sampleReference, profile } from "./config.js";
 import { parseNotes } from "./audio.js";
 
-const FPS = 30;
+const FPS = profile.fps;
 const SIM_FPS = 120;
-const SAMPLE_RATE = 48000;
+const SAMPLE_RATE = profile.sampleRate;
 
 // =============================================
 // AUDIO HORS TEMPS RÉEL
@@ -160,230 +163,153 @@ async function renderAudio(events, settings, audio, duration) {
 }
 
 // =============================================
-// ENREGISTREUR SYNCHRONISÉ
-// =============================================
-
-export class Recorder {
-  constructor(engine, audio) {
-    this.engine = engine;
-    this.audio = audio;
-
-    this.isRecording = false;
-    this.cancelled = false;
+/** Browser API. Returns a WebM Blob and its manifest, without touching the UI. */
+export async function renderConfiguration(input, { tracks = [], presets = [], sampleFile, signal } = {}) {
+  signal?.throwIfAborted();
+  const config = normalizeConfig(input);
+  const track = resolveTrack(config, tracks);
+  validatePreset(config, presets);
+  const ref = config.audio.sample;
+  let sampleBuffer;
+  if (config.audio.audioMode === "sample") {
+    if (!sampleFile || !matchesSample(ref, await sampleReference(sampleFile))) {
+      throw new Error("Fichier audio manquant ou différent — " + ref.name);
+    }
+    const decoder = new OfflineAudioContext(2, 1, SAMPLE_RATE);
+    sampleBuffer = await decoder.decodeAudioData(await sampleFile.arrayBuffer());
   }
-
-  // ==========================================
-  // ARRÊT MANUEL
-  // ==========================================
-
-  stop() {
-    this.cancelled = true;
+  if (!window.VideoEncoder || !window.OfflineAudioContext) {
+    throw new Error("Encodage vidéo ou audio indisponible.");
   }
+  signal?.throwIfAborted();
+  const manifest = await createManifest(config, track);
+  signal?.throwIfAborted();
+  const canvas = document.createElement("canvas");
+  canvas.width = profile.width;
+  canvas.height = profile.height;
+  const events = [];
+  let output;
+  try {
+    const engine = new Engine(canvas, { ...settingsFrom(config), seed: config.seed }, event => {
+      if (event.type === "bounce" || event.type === "music-note") {
+        events.push({
+          type: event.type, note: event.note, duration: event.duration,
+          number: event.number ?? events.length, time: event.time ?? engine.elapsed,
+          scriptedMotion: !!engine.mode.scriptedMotion,
+        });
+      }
+    });
+    engine.rhythmTrack = track;
+    engine.setMode(games.find(game => game.id === config.game));
+    const frames = config.duration * FPS;
+    const target = new BufferTarget();
 
-  // ==========================================
-  // DÉMARRAGE
-  // ==========================================
+    output = new Output({
+      format: new WebMOutputFormat(),
+      target,
+    });
 
-  async start(seconds, buttonCallback) {
-    if (this.isRecording) return;
+    const video = new CanvasSource(engine.canvas, {
+      codec: profile.videoCodec,
 
-    if (!window.VideoEncoder || !window.OfflineAudioContext) {
-      throw new Error(
-        "Export précis non disponible. Utilise Google Chrome récent."
-      );
+      quality: new Quality({
+        bitrate: profile.videoBitrate,
+      }),
+    });
+
+    const sound = new AudioBufferSource({
+      codec: profile.audioCodec,
+
+      quality: new Quality({
+        bitrate: profile.audioBitrate,
+      }),
+    });
+
+    output.addVideoTrack(video, { frameRate: FPS });
+
+    output.addAudioTrack(sound);
+
+    await output.start();
+
+    // ========================================
+    // GÉNÉRATION DES IMAGES
+    // ========================================
+
+    let exportedFrames = 0;
+
+    for (let i = 0; i < frames; i++) {
+      signal?.throwIfAborted();
+
+      // 4 pas physiques à 120 Hz
+      // pour une image à 30 FPS.
+      if (i > 0) {
+        for (let j = 0; j < SIM_FPS / FPS; j++) {
+          engine.update(1 / SIM_FPS);
+        }
+      }
+
+      // Dessine la situation à cet instant.
+      engine.render();
+
+      // L'instant vidéo ne dépend plus
+      // de performance.now() ni de Chrome.
+      await video.add(i / FPS, 1 / FPS);
+
+      exportedFrames++;
+
+      // Maintient l'interface réactive.
+      if (i % 15 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
     }
 
-    const engine = this.engine;
+    video.close();
 
-    const duration = Math.max(1, Math.min(90, Number(seconds) || 10));
+    if (!exportedFrames) {
+      throw new Error("Aucune image exportée.");
+    }
 
-    const frames = Math.ceil(duration * FPS);
+    // ========================================
+    // RECONSTRUCTION AUDIO
+    // ========================================
 
-    const originalHandler = engine.eventHandler;
+    const actualDuration = exportedFrames / FPS;
 
-    const originalAfterRender = engine.afterRender;
+    // Les sons sont reconstruits à partir
+    // des mêmes temps de simulation
+    // que ceux de la vidéo.
+    signal?.throwIfAborted();
+    const audioBuffer = await renderAudio(
+      events,
+      engine.settings,
+      { sampleBuffer },
+      actualDuration
+    );
 
-    const wasRunning = engine.running;
+    signal?.throwIfAborted();
+    await sound.add(audioBuffer);
 
-    const events = [];
+    sound.close();
 
-    let output;
+    // ========================================
+    // FINALISATION
+    // ========================================
 
-    this.cancelled = false;
-    this.isRecording = true;
+    signal?.throwIfAborted();
+    await output.finalize();
+    signal?.throwIfAborted();
 
-    buttonCallback?.(true);
+    if (!target.buffer) {
+      throw new Error("Le fichier vidéo est vide.");
+    }
 
+    return { blob: new Blob([target.buffer], { type: "video/webm" }), manifest };
+  } finally {
     try {
-      // ========================================
-      // PRÉPARATION DE LA SIMULATION
-      // ========================================
-
-      engine.setRunning(false);
-
-      // On intercepte les événements au lieu
-      // de jouer immédiatement les sons.
-      engine.eventHandler = (event) => {
-        if (event.type === "bounce" || event.type === "music-note") {
-          events.push({
-            type: event.type,
-            note: event.note,
-            duration: event.duration,
-
-            number: event.number ?? events.length,
-
-            time: event.time ?? engine.elapsed,
-
-            scriptedMotion: !!engine.mode?.scriptedMotion,
-          });
-        }
-      };
-
-      engine.afterRender = null;
-
-      // Réinitialisation des balles.
-      engine.reset();
-
-      engine.pendingAudioEvents.length = 0;
-
-      this.audio.index = 0;
-
-      // ========================================
-      // FORMAT VIDÉO WEBM
-      // ========================================
-
-      const target = new BufferTarget();
-
-      output = new Output({
-        format: new WebMOutputFormat(),
-        target,
-      });
-
-      const video = new CanvasSource(engine.canvas, {
-        codec: "vp8",
-
-        quality: new Quality({
-          bitrate: 3_000_000,
-        }),
-      });
-
-      const sound = new AudioBufferSource({
-        codec: "opus",
-
-        quality: new Quality({
-          bitrate: 128_000,
-        }),
-      });
-
-      output.addVideoTrack(video, { frameRate: FPS });
-
-      output.addAudioTrack(sound);
-
-      await output.start();
-
-      // ========================================
-      // GÉNÉRATION DES IMAGES
-      // ========================================
-
-      let exportedFrames = 0;
-
-      for (let i = 0; i < frames; i++) {
-        if (this.cancelled) break;
-
-        // 4 pas physiques à 120 Hz
-        // pour une image à 30 FPS.
-        if (i > 0) {
-          for (let j = 0; j < SIM_FPS / FPS; j++) {
-            engine.update(1 / SIM_FPS);
-          }
-        }
-
-        // Dessine la situation à cet instant.
-        engine.render();
-
-        // L'instant vidéo ne dépend plus
-        // de performance.now() ni de Chrome.
-        await video.add(i / FPS, 1 / FPS);
-
-        exportedFrames++;
-
-        // Maintient l'interface réactive.
-        if (i % 15 === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        }
-      }
-
-      video.close();
-
-      if (!exportedFrames) {
-        throw new Error("Aucune image exportée.");
-      }
-
-      // ========================================
-      // RECONSTRUCTION AUDIO
-      // ========================================
-
-      const actualDuration = exportedFrames / FPS;
-
-      // Les sons sont reconstruits à partir
-      // des mêmes temps de simulation
-      // que ceux de la vidéo.
-      const audioBuffer = await renderAudio(
-        events,
-        engine.settings,
-        this.audio,
-        actualDuration
-      );
-
-      await sound.add(audioBuffer);
-
-      sound.close();
-
-      // ========================================
-      // FINALISATION
-      // ========================================
-
-      await output.finalize();
-
-      if (!target.buffer) {
-        throw new Error("Le fichier vidéo est vide.");
-      }
-
-      const blob = new Blob([target.buffer], { type: "video/webm" });
-
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-
-      link.href = url;
-
-      link.download = `bounce-lab-sync-${Date.now()}.webm`;
-
-      document.body.append(link);
-      link.click();
-      link.remove();
-
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      if (output && output.state !== "finalized") await output.cancel();
     } finally {
-      // ========================================
-      // RESTAURATION DU MOTEUR
-      // ========================================
-
-      engine.setRunning(false);
-
-      engine.eventHandler = originalHandler;
-
-      engine.afterRender = originalAfterRender;
-
-      engine.reset();
-
-      if (wasRunning) {
-        engine.setRunning(true);
-      }
-
-      this.isRecording = false;
-
-      buttonCallback?.(false);
+      canvas.width = canvas.height = 0;
+      events.length = 0;
     }
   }
 }

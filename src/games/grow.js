@@ -1,4 +1,4 @@
-import { W, H, TAU, ringBounce, drawRing, rand } from "../core/utils.js";
+import { W, H, TAU, ringBounce, drawRing } from "../core/utils.js";
 export const id = "grow",
   name = "Cercle grandissant",
   description = "Chaque rebond fait grossir la balle.",
@@ -6,9 +6,9 @@ export const id = "grow",
 export function create(e) {
   e.arena = { x: W / 2, y: H / 2, r: 213 };
   e.populate((i) =>
-    e.newBall(W / 2 + rand(-60, 60), H / 2 + rand(-60, 60), {
-      vx: rand(-210, 210),
-      vy: rand(-160, 160),
+    e.newBall(W / 2 + e.rand(-60, 60), H / 2 + e.rand(-60, 60), {
+      vx: e.rand(-210, 210),
+      vy: e.rand(-160, 160),
     })
   );
 }

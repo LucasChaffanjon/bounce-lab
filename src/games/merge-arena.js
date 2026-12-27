@@ -1,4 +1,4 @@
-import { W, H, TAU, rand, drawRing } from "../core/utils.js";
+import { W, H, TAU, drawRing } from "../core/utils.js";
 
 // =============================================
 // GAME INFORMATION
@@ -174,7 +174,7 @@ function mergeBalls(e, a, b) {
   const speed = Math.hypot(vx, vy);
 
   if (speed < MIN_SPEED) {
-    const angle = Math.atan2(vy, vx) || rand(0, TAU);
+    const angle = Math.atan2(vy, vx) || e.rand(0, TAU);
 
     vx = Math.cos(angle) * MIN_SPEED;
     vy = Math.sin(angle) * MIN_SPEED;
@@ -269,8 +269,8 @@ export function create(e) {
 
     const y = CY + Math.sin(angle) * distance;
 
-    const direction = rand(0, TAU);
-    const speed = rand(INITIAL_SPEED * 0.75, INITIAL_SPEED * 1.25);
+    const direction = e.rand(0, TAU);
+    const speed = e.rand(INITIAL_SPEED * 0.75, INITIAL_SPEED * 1.25);
 
     const ball = e.newBall(x, y, {
       vx: Math.cos(direction) * speed,
