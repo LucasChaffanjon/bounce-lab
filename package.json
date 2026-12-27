@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "factory": "node scripts/factory.mjs",
+    "test:factory": "node --test tests/integration/factory.test.mjs",
     "render": "node scripts/render.mjs",
     "test:production": "node --test tests/integration/production.test.mjs",
     "test": "vitest run tests/unit",

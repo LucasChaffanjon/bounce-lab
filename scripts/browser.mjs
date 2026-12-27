@@ -52,10 +52,14 @@ export async function saveWebm(page, target, bytes) {
   });
 }
 
-export async function renderWebm(text, sample, target, signal, log) {
+export async function renderWebm(text, sample, target, signal, log, progress = () => {}) {
   return withStudio(async (page, browser) => {
     page.on("console", msg => {
-      if (msg.text().startsWith("WebM ")) log(msg.text());
+      const match = /^WebM (.+) (\d+)\/(\d+)$/.exec(msg.text());
+      if (match) {
+        log(msg.text());
+        progress({ phase: "webm", detail: match[1], completed: +match[2], total: +match[3] });
+      }
     });
     if (sample) {
       await page.evaluate(() => {
@@ -83,7 +87,7 @@ export async function renderWebm(text, sample, target, signal, log) {
       const { blob, manifest } = await renderConfiguration(config, {
         tracks, presets, sampleFile,
         onProgress({ phase, completed, total }) {
-          if (phase !== "Vidéo" || completed % 150 === 0 || completed === total) {
+          if (phase !== "Vidéo" || completed % 30 === 0 || completed === total) {
             console.log("WebM " + phase + " " + completed + "/" + total);
           }
         },

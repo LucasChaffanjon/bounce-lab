@@ -51,6 +51,13 @@
 - Appeler FFmpeg et FFprobe installés via spawn avec arguments séparés et shell désactivé. Aucun exécutable ou chemin fourni par la configuration JSON. Préserver le repli libx264 et inscrire le résultat de chaque tentative dans le manifeste. Une présence dans la liste des encodeurs ne valide pas NVENC.
 - Lancer npm run test:production en complément des suites générales. Vérifier les deux pistes, le nombre d’images, le début et la durée, yuv420p, faststart, le décodage intégral et les empreintes SHA-256. Distinguer une tentative GPU refusée d’une mesure d’encodage GPU réussie.
 
+## Factory locale et n8n
+
+- Démarrer avec npm run factory. Conserver l’écoute explicite 127.0.0.1:8787. N’autoriser que GET /health sans authentification. Les autres routes exigent le Bearer de BOUNCE_LAB_API_TOKEN. Ne jamais journaliser, commiter ou inclure un secret dans le workflow. Ne pas propager le jeton aux processus enfants.
+- Valider avant admission avec le catalogue et les fonctions de src/core/config.js chargés par Vite. Factory impose ses limites dans scripts/jobs.mjs, sans modifier le schéma du studio. Ne jamais accepter de chemin, d’URL de ressource ou de commande transmis par HTTP. La destination est renders/factory/<uuid>.mp4.
+- Partager scripts/production.mjs entre Factory et la CLI. Conserver libx264 dans Factory, la sélection automatique dans la CLI, la FIFO à un travail actif, les annulations et le nettoyage du navigateur, de Vite et des processus multimédias. Les résultats HTTP sont des références locales, sans accès direct au système de fichiers.
+- Lancer npm run test:factory en complément des suites générales et MP4. Contrôler le workflow workflows/bounce-lab-factory.json sans enregistrer de credential. Le test depuis le conteneur via host.docker.internal est distinct d’une exécution des nœuds n8n. Ne pas élargir les permissions réseau ni activer Execute Command.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.

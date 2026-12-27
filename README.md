@@ -2,6 +2,74 @@
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## Bounce Lab Factory avec n8n
+
+Factory exécute sur Windows une seule production MP4 à la fois, en utilisant le même moteur et la même validation que `npm run render`. Le serveur HTTP écoute exclusivement sur `127.0.0.1:8787`. Les fichiers restent dans le projet Windows. Le conteneur n8n n’a besoin ni d’un montage de fichiers ni de FFmpeg. Utiliser un terminal dans lequel `ffmpeg` et `ffprobe` sont accessibles et où Edge ou Chromium est déjà installé.
+
+### Démarrage sécurisé sous PowerShell
+
+Générer dans un gestionnaire de mots de passe une valeur aléatoire de 32 octets représentée par 64 caractères hexadécimaux. La conserver dans ce gestionnaire et dans le credential n8n. Ne pas écrire la valeur dans la commande, un fichier du projet, un workflow ou une capture de terminal. Exécuter ce bloc depuis la racine du dépôt.
+
+```powershell
+$secret = Read-Host "Jeton Factory" -AsSecureString
+$env:BOUNCE_LAB_API_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+try {
+    npm.cmd run factory
+} finally {
+    Remove-Item Env:BOUNCE_LAB_API_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+Le jeton est transmis en mémoire via l’environnement du processus. Éviter les sessions partagées et les journaux de requêtes contenant les en-têtes HTTP. Factory retire cette variable de l’environnement avant de lancer les processus de production. Elle refuse un jeton absent, trop court ou trop répétitif. Arrêter avec Ctrl+C. Pour changer le jeton, redémarrer le service et mettre à jour le credential n8n. Le service ne lit pas de fichier .env pour démarrer.
+
+### API et limites
+
+L’en-tête `Authorization` doit contenir `Bearer`, une espace puis le jeton sur toutes les routes sauf la santé. La configuration se place directement dans le corps du POST en `application/json` UTF-8. Utiliser [l’exemple de cinq secondes](examples/plinko-fullhd30.json) sans enveloppe. Aucun chemin de sortie, échantillon local, programme ou URL de ressource n’est accepté.
+
+| Méthode et route | Réponse |
+|---|---|
+| GET /health | 200 avec status ok, témoin de disponibilité du service HTTP |
+| GET /games | 200, tableau des 18 jeux avec identifiant, nom et caractéristiques |
+| GET /profiles | 200, tableau des quatre blocs export compatibles |
+| POST /jobs | 202, travail avec id UUID, status queued et en-tête Location |
+| GET /jobs/:id | 200, état, dates, progression, error et result. 404 si absent ou expiré |
+
+Les états sont `queued`, `running`, `completed` et `failed`. Pendant le rendu, `progress.phase` passe par preparation, simulation, webm, mp4 et validation. Pour webm, `detail`, `completed` et `total` précisent l’étape et le nombre d’images. Certaines phases courtes peuvent se terminer entre deux consultations. En cas de succès, `result.video` et `result.manifest` sont des chemins relatifs Windows sous `renders/factory/`, accompagnés de sha256, bytes, encoder et totalMs. L’API ne sert pas les fichiers. En cas d’échec, consulter error et le diagnostic local éventuel dans le dossier .render-*.
+
+- Un rendu actif et quatre en attente en FIFO. Les 100 derniers travaux terminés restent consultables en mémoire. Un redémarrage perd la file et l’historique, mais conserve les résultats sur disque. Un arrêt interrompt le rendu actif et abandonne la file.
+- Corps limité à 32 Kio, 32 balles, 65 secondes, seed de 128 caractères et notes de 2 048 caractères au maximum. Délai de 15 minutes par rendu actif. Les échantillons locaux restent accessibles via la CLI. Les limites du studio restent inchangées.
+- 400 pour JSON ou UTF-8 illisible, 401 pour jeton absent ou incorrect, 413 pour corps trop grand, 415 pour type refusé, 422 pour configuration ou ressource refusée, 429 pour file pleine avec Retry-After de cinq secondes. Ne pas rejouer automatiquement un POST dont le résultat est incertain, chaque acceptation crée un travail distinct.
+- Factory impose libx264 pour éviter l’incompatibilité NVENC de cette machine. La CLI garde son choix automatique. La file limite cette instance de Factory, pas les commandes CLI séparées.
+
+### Test PowerShell de cinq secondes
+
+Dans un second terminal à la racine, saisir le même jeton. L’[exemple PowerShell](examples/factory.ps1) soumet Plinko Full HD, consulte l’état toutes les deux secondes, puis compare le SHA-256 du MP4 à l’API et au manifeste et vérifie le rapport de décodage.
+
+```powershell
+Invoke-RestMethod -Uri 'http://127.0.0.1:8787/health'
+$secret = Read-Host "Jeton Factory" -AsSecureString
+$env:BOUNCE_LAB_API_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+try {
+    .\examples\factory.ps1
+} finally {
+    Remove-Item Env:BOUNCE_LAB_API_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+### Connexion de n8n dans Docker Desktop
+
+1. Démarrer Factory sur Windows et ouvrir n8n sur http://localhost:5678. Dans un nœud HTTP Request, tester GET `http://host.docker.internal:8787/health` sans authentification. Sur ce poste, la connexion depuis le conteneur n8n a réussi avec l’écoute loopback. Dans le conteneur, localhost désigne le conteneur lui-même.
+2. Créer un credential **Header Auth** dans n8n. Renseigner **Name** avec `Authorization` et **Value** avec le mot `Bearer`, une espace et le jeton. Ne pas mettre cette valeur dans les paramètres des nœuds. Restreindre l’accès au credential.
+3. Utiliser **Import from File** pour [workflows/bounce-lab-factory.json](workflows/bounce-lab-factory.json). Le workflow est inactif et sans credential. Dans **Créer le travail** et **Consulter le travail**, sélectionner **Generic Credential Type → Header Auth** et le même credential.
+4. Exécuter manuellement. Le premier HTTP Request envoie le JSON complet à POST /jobs. Après deux secondes, le second utilise GET `http://host.docker.internal:8787/jobs/{{ $json.id }}`. La boucle attend tant que le travail est queued ou running. La branche vraie de **MP4 validé** contient le résultat et la branche fausse remonte l’erreur. Le workflow ne lance aucune commande système.
+5. Si le test de santé échoue sur une autre machine, vérifier d’abord Factory sur Windows puis la résolution de host.docker.internal dans Docker Desktop et les règles de sortie n8n. Garder l’écoute locale. Ne pas utiliser 0.0.0.0, désactiver le pare-feu, publier le port 8787 ou supprimer globalement les protections réseau de n8n.
+
+Références utiles pour [le réseau Docker Desktop](https://docs.docker.com/desktop/features/networking/networking-how-tos/), [les credentials HTTP n8n](https://docs.n8n.io/integrations/builtin/credentials/httprequest/) et [l’import des workflows](https://docs.n8n.io/workflows/export-import/).
+
+Lancer `npm run test:factory` pour les contrôles HTTP, la file et un vrai rendu de cinq secondes sur un port loopback éphémère. Ces tests génèrent leur propre jeton temporaire, sans modifier l’instance n8n.
+
 ## Production MP4 locale V2.4
 
 Depuis la racine du dépôt, disposer de Node.js, des dépendances du projet (`npm ci` sur une installation neuve), d’Edge ou de Chromium déjà disponible pour Playwright, de FFmpeg avec libx264 et AAC et de FFprobe dans le PATH. Ouvrir un nouveau terminal après une installation Windows. La commande de rendu ne télécharge rien. Elle ouvre son propre serveur Vite sur la boucle locale et lance le navigateur sans fenêtre.

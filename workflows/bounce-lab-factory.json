@@ -1,0 +1,237 @@
+{
+  "name": "Bounce Lab Factory — Plinko Full HD 5 s",
+  "nodes": [
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000001",
+      "name": "Démarrage manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000002",
+      "name": "Créer le travail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"schemaVersion\": 1,\n  \"game\": \"plinko\",\n  \"seed\": \"studio-003\",\n  \"duration\": 5,\n  \"physics\": {\n    \"count\": 6,\n    \"gravity\": 220,\n    \"speed\": 1,\n    \"elasticity\": 0.96,\n    \"ballSize\": 12,\n    \"growth\": 12,\n    \"rotation\": 0.8,\n    \"collisions\": true\n  },\n  \"visual\": {\n    \"trails\": true\n  },\n  \"audio\": {\n    \"audioMode\": \"bounce\",\n    \"volume\": 0.24,\n    \"instrument\": \"sine\",\n    \"notes\": \"\",\n    \"musicPreset\": \"custom\",\n    \"sample\": null\n  },\n  \"rhythmTrack\": \"walls-arpeggio\",\n  \"export\": {\n    \"profile\": \"fullhd30\",\n    \"width\": 1080,\n    \"height\": 1920,\n    \"fps\": 30,\n    \"format\": \"webm\",\n    \"videoCodec\": \"vp8\",\n    \"audioCodec\": \"opus\",\n    \"sampleRate\": 48000,\n    \"videoBitrate\": 9000000,\n    \"audioBitrate\": 128000\n  }\n}"
+      }
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000003",
+      "name": "Attendre 2 secondes",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000004",
+      "name": "Consulter le travail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:8787/jobs/{{ $json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000005",
+      "name": "En cours",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "25be900c-0186-4d03-97c7-10017bcdfd50",
+              "leftValue": "={{ [\"queued\", \"running\"].includes($json.status) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000006",
+      "name": "MP4 validé",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "25be900c-0186-4d03-97c7-10017bcdfd51",
+              "leftValue": "={{ $json.status === \"completed\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ad5afef3-14b0-4bfc-aa10-000000000007",
+      "name": "Échec du rendu",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        970,
+        280
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ $json.error || \"État inconnu\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Créer le travail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer le travail": {
+      "main": [
+        [
+          {
+            "node": "Attendre 2 secondes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 2 secondes": {
+      "main": [
+        [
+          {
+            "node": "Consulter le travail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulter le travail": {
+      "main": [
+        [
+          {
+            "node": "En cours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "En cours": {
+      "main": [
+        [
+          {
+            "node": "Attendre 2 secondes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MP4 validé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MP4 validé": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Échec du rendu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 4800
+  },
+  "pinData": {}
+}
