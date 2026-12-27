@@ -1,0 +1,32 @@
+[
+  {
+    "id": "Gravity-fall",
+    "name": "Gravity fall",
+    "notes": "D4 E4 F4 A4 G4 A4 C4 D4 E4 F4 E4 G4 A4 G4 F4 F4 F4 F4 A4 A4 G4 F4 A4 A4 A4 G4 A4 G4 F4 F4 F4 F4 A4 A4 G4 F4 A4 A4 A4 C#5 C#5 C#5 F4 F4 F4 A4 A4 G4 F4 Bb4 Bb4 Bb4 G4 C5 A4 C#5 D5"
+  },
+  {
+    "id": "ode-joie",
+    "name": "Ode à la joie — Beethoven",
+    "notes": "E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4 C4 C4"
+  },
+  {
+    "id": "frere-jacques",
+    "name": "Frère Jacques — traditionnel",
+    "notes": "C4 D4 E4 C4 C4 D4 E4 C4 E4 F4 G4 E4 F4 G4 G4 A4 G4 F4 E4 C4 G4 A4 G4 F4 E4 C4 C4 G3 C4 C4 G3 C4"
+  },
+  {
+    "id": "fur-elise",
+    "name": "Für Elise — Beethoven (début)",
+    "notes": "E5 D#5 E5 D#5 E5 B4 D5 C5 A4 C4 E4 A4 B4 E4 G#4 B4 C5"
+  },
+  {
+    "id": "twinkle",
+    "name": "Ah ! vous dirai-je, maman — traditionnel",
+    "notes": "C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4"
+  },
+  {
+    "id": "jingle-bells",
+    "name": "Jingle Bells — traditionnel",
+    "notes": "E4 E4 E4 E4 E4 E4 E4 G4 C4 D4 E4 F4 F4 F4 F4 F4 E4 E4 E4 E4 D4 D4 E4 D4 G4"
+  }
+]

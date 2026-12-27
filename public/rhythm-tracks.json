@@ -1,0 +1,721 @@
+[
+  {
+    "id": "walls-arpeggio",
+    "name": "Wall Symphony — accords et parois (original)",
+    "bpm": 120,
+    "loop": true,
+    "lengthBeats": 12,
+    "events": [
+      {
+        "beat": 0,
+        "note": "C4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "left",
+        "y": 315
+      },
+      {
+        "beat": 1,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "right",
+        "y": 450
+      },
+      {
+        "beat": 2,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "top",
+        "x": 290
+      },
+      {
+        "beat": 3,
+        "note": "B4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "bottom",
+        "x": 380
+      },
+      {
+        "beat": 4,
+        "note": "A4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "left",
+        "y": 545
+      },
+      {
+        "beat": 5,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "obstacle",
+        "x": 300,
+        "y": 430
+      },
+      {
+        "beat": 6,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "right",
+        "y": 265
+      },
+      {
+        "beat": 7,
+        "note": "D4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "bottom",
+        "x": 155
+      },
+      {
+        "beat": 8,
+        "note": "C4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "left",
+        "y": 340
+      },
+      {
+        "beat": 9,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "right",
+        "y": 400
+      },
+      {
+        "beat": 10,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "top",
+        "x": 215
+      },
+      {
+        "beat": 11,
+        "note": "C4",
+        "voice": 0,
+        "duration": 0.5,
+        "wall": "bottom",
+        "x": 350
+      },
+      {
+        "beat": 0,
+        "note": "C3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "right",
+        "y": 610
+      },
+      {
+        "beat": 2,
+        "note": "G3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "left",
+        "y": 610
+      },
+      {
+        "beat": 4,
+        "note": "A3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "right",
+        "y": 540
+      },
+      {
+        "beat": 6,
+        "note": "G3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "left",
+        "y": 520
+      },
+      {
+        "beat": 8,
+        "note": "F3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "right",
+        "y": 620
+      },
+      {
+        "beat": 10,
+        "note": "G3",
+        "voice": 1,
+        "duration": 1,
+        "wall": "left",
+        "y": 640
+      },
+      {
+        "beat": 0,
+        "note": "E5",
+        "voice": 2,
+        "duration": 2,
+        "wall": "top",
+        "x": 190
+      },
+      {
+        "beat": 4,
+        "note": "D5",
+        "voice": 2,
+        "duration": 2,
+        "wall": "bottom",
+        "x": 300
+      },
+      {
+        "beat": 8,
+        "note": "C5",
+        "voice": 2,
+        "duration": 2,
+        "wall": "top",
+        "x": 390
+      }
+    ]
+  },
+  {
+    "id": "neon-piano",
+    "name": "Neon Piano — original",
+    "bpm": 112,
+    "loop": true,
+    "lengthBeats": 16,
+    "events": [
+      {
+        "beat": 0,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 90,
+        "y": 270
+      },
+      {
+        "beat": 1,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 150,
+        "y": 360
+      },
+      {
+        "beat": 2,
+        "note": "B4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 230,
+        "y": 440
+      },
+      {
+        "beat": 3,
+        "note": "D5",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 330,
+        "y": 340
+      },
+      {
+        "beat": 4,
+        "note": "B4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 260,
+        "y": 250
+      },
+      {
+        "beat": 5,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 180,
+        "y": 400
+      },
+      {
+        "beat": 6,
+        "note": "F#4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 120,
+        "y": 510
+      },
+      {
+        "beat": 7,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 210,
+        "y": 600
+      },
+      {
+        "beat": 8,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 100,
+        "y": 290
+      },
+      {
+        "beat": 9,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 170,
+        "y": 390
+      },
+      {
+        "beat": 10,
+        "note": "B4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 250,
+        "y": 480
+      },
+      {
+        "beat": 11,
+        "note": "E5",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 370,
+        "y": 320
+      },
+      {
+        "beat": 12,
+        "note": "D5",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 310,
+        "y": 240
+      },
+      {
+        "beat": 13,
+        "note": "B4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 230,
+        "y": 390
+      },
+      {
+        "beat": 14,
+        "note": "A4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 150,
+        "y": 510
+      },
+      {
+        "beat": 15,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8,
+        "x": 95,
+        "y": 620
+      }
+    ]
+  },
+  {
+    "id": "crystal-chords",
+    "name": "Crystal Chords — 3 balles",
+    "bpm": 96,
+    "loop": true,
+    "lengthBeats": 16,
+    "events": [
+      {
+        "beat": 0,
+        "note": "C4",
+        "voice": 0,
+        "duration": 3.6,
+        "x": 105,
+        "y": 240
+      },
+      {
+        "beat": 0,
+        "note": "E4",
+        "voice": 1,
+        "duration": 3.6,
+        "x": 270,
+        "y": 258
+      },
+      {
+        "beat": 0,
+        "note": "G4",
+        "voice": 2,
+        "duration": 3.6,
+        "x": 435,
+        "y": 240
+      },
+      {
+        "beat": 0,
+        "note": "E5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 70,
+        "y": 680
+      },
+      {
+        "beat": 1,
+        "note": "D5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 142,
+        "y": 646
+      },
+      {
+        "beat": 2,
+        "note": "C5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 214,
+        "y": 612
+      },
+      {
+        "beat": 3,
+        "note": "G4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 286,
+        "y": 578
+      },
+      {
+        "beat": 4,
+        "note": "A3",
+        "voice": 0,
+        "duration": 3.6,
+        "x": 121,
+        "y": 355
+      },
+      {
+        "beat": 4,
+        "note": "C4",
+        "voice": 1,
+        "duration": 3.6,
+        "x": 286,
+        "y": 373
+      },
+      {
+        "beat": 4,
+        "note": "E4",
+        "voice": 2,
+        "duration": 3.6,
+        "x": 451,
+        "y": 355
+      },
+      {
+        "beat": 4,
+        "note": "A4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 70,
+        "y": 680
+      },
+      {
+        "beat": 5,
+        "note": "C5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 142,
+        "y": 646
+      },
+      {
+        "beat": 6,
+        "note": "B4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 214,
+        "y": 612
+      },
+      {
+        "beat": 7,
+        "note": "G4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 286,
+        "y": 578
+      },
+      {
+        "beat": 8,
+        "note": "F3",
+        "voice": 0,
+        "duration": 3.6,
+        "x": 105,
+        "y": 470
+      },
+      {
+        "beat": 8,
+        "note": "A3",
+        "voice": 1,
+        "duration": 3.6,
+        "x": 270,
+        "y": 488
+      },
+      {
+        "beat": 8,
+        "note": "C4",
+        "voice": 2,
+        "duration": 3.6,
+        "x": 435,
+        "y": 470
+      },
+      {
+        "beat": 8,
+        "note": "E5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 70,
+        "y": 680
+      },
+      {
+        "beat": 9,
+        "note": "D5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 142,
+        "y": 646
+      },
+      {
+        "beat": 10,
+        "note": "C5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 214,
+        "y": 612
+      },
+      {
+        "beat": 11,
+        "note": "G4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 286,
+        "y": 578
+      },
+      {
+        "beat": 12,
+        "note": "G3",
+        "voice": 0,
+        "duration": 3.6,
+        "x": 121,
+        "y": 585
+      },
+      {
+        "beat": 12,
+        "note": "B3",
+        "voice": 1,
+        "duration": 3.6,
+        "x": 286,
+        "y": 603
+      },
+      {
+        "beat": 12,
+        "note": "D4",
+        "voice": 2,
+        "duration": 3.6,
+        "x": 451,
+        "y": 585
+      },
+      {
+        "beat": 12,
+        "note": "A4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 70,
+        "y": 680
+      },
+      {
+        "beat": 13,
+        "note": "C5",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 142,
+        "y": 646
+      },
+      {
+        "beat": 14,
+        "note": "B4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 214,
+        "y": 612
+      },
+      {
+        "beat": 15,
+        "note": "G4",
+        "voice": 3,
+        "duration": 0.75,
+        "x": 286,
+        "y": 578
+      }
+    ]
+  },
+  {
+    "id": "ode-poly",
+    "name": "Ode à la joie — arrangement polyphonique",
+    "bpm": 120,
+    "loop": true,
+    "lengthBeats": 16,
+    "events": [
+      {
+        "beat": 0,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 1,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 2,
+        "note": "F4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 3,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 4,
+        "note": "G4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 5,
+        "note": "F4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 6,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 7,
+        "note": "D4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 8,
+        "note": "C4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 9,
+        "note": "C4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 10,
+        "note": "D4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 11,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 12,
+        "note": "E4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 13,
+        "note": "D4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 14,
+        "note": "D4",
+        "voice": 0,
+        "duration": 0.8
+      },
+      {
+        "beat": 0,
+        "note": "C3",
+        "voice": 1,
+        "duration": 3.3
+      },
+      {
+        "beat": 0,
+        "note": "E3",
+        "voice": 2,
+        "duration": 3.3
+      },
+      {
+        "beat": 0,
+        "note": "G3",
+        "voice": 3,
+        "duration": 3.3
+      },
+      {
+        "beat": 4,
+        "note": "G2",
+        "voice": 1,
+        "duration": 3.3
+      },
+      {
+        "beat": 4,
+        "note": "B2",
+        "voice": 2,
+        "duration": 3.3
+      },
+      {
+        "beat": 4,
+        "note": "D3",
+        "voice": 3,
+        "duration": 3.3
+      },
+      {
+        "beat": 8,
+        "note": "F3",
+        "voice": 1,
+        "duration": 3.3
+      },
+      {
+        "beat": 8,
+        "note": "A3",
+        "voice": 2,
+        "duration": 3.3
+      },
+      {
+        "beat": 8,
+        "note": "C4",
+        "voice": 3,
+        "duration": 3.3
+      },
+      {
+        "beat": 12,
+        "note": "G2",
+        "voice": 1,
+        "duration": 3.3
+      },
+      {
+        "beat": 12,
+        "note": "B2",
+        "voice": 2,
+        "duration": 3.3
+      },
+      {
+        "beat": 12,
+        "note": "D3",
+        "voice": 3,
+        "duration": 3.3
+      }
+    ]
+  }
+]

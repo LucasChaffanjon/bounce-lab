@@ -1,0 +1,39 @@
+Pour ajouter un jeu, créer src/games/mon-jeu.js avec :
+
+import { W, H, drawRing } from '../core/utils.js';
+
+export const id = 'mon-jeu';
+export const name = 'Mon jeu';
+export const description = 'Description dans le studio.';
+export const category = 'Expérimental';
+export const competitive = false; // true si un gagnant
+
+export function create(engine) {
+  engine.populate(i => engine.newBall(W/2, H/2-100));
+}
+
+export function step(engine, dt) {
+  for (const ball of engine.balls) {
+    // La gravité, la vitesse et les collisions sont déjà gérées.
+    if (ball.y > H-60) {
+      ball.y = H-60;
+      ball.vy = -Math.abs(ball.vy) * engine.settings.elasticity;
+      engine.bump(ball); // joue le son et compte le rebond
+    }
+  }
+}
+
+export function draw(engine, ctx) {
+  drawRing(ctx, W/2, H/2, 200);
+}
+
+// Facultatifs :
+// export function preStep(engine, dt) {}
+// export function postStep(engine, dt) {}
+// export function drawBackground(engine, ctx) {}
+// export function drawOverlay(engine, ctx) {}
+// export function onBounce(engine, ball) {}
+// engine.win(ball) pour annoncer un gagnant.
+
+Sauvegarder le fichier pendant que `npm run dev` est lancé.
+Vite recharge automatiquement le catalogue des jeux.
