@@ -2,6 +2,30 @@ import { family, outcome } from "./outcome.js";
 
 export const HZ = 120;
 
+// Two observations per second. A brief touch need not be a visible reversal.
+export function duelMetrics(samples, winner) {
+  let last, stable, close = 0, behind = 0, worst = 0, uncertain = 0;
+  const turns = [];
+  for (const [i, counts] of samples.entries()) {
+    const n = counts.reduce((a, b) => a + b, 0);
+    const [first, second = 0] = counts.toSorted((a, b) => b - a);
+    const lead = first > second ? counts.indexOf(first) : null;
+    if ((first - second) / n <= 0.25) close++;
+    if (first / n <= 0.75) uncertain++;
+    if (lead != null && lead === last && lead !== stable) {
+      if (stable != null) turns.push(i);
+      stable = lead;
+    }
+    last = lead;
+    if (winner != null && first - counts[winner] >= n / 4) {
+      if (++behind >= 2) worst = Math.max(worst, (first - counts[winner]) / n);
+    } else behind = 0;
+  }
+  const length = Math.max(1, samples.length);
+  return { close: close / length, uncertainty: uncertain / length, sustainedTurns: turns.length,
+    lateTurns: turns.filter(i => i >= length * 0.8).length, comeback: worst };
+}
+
 function objective(e, active) {
   switch (e.mode.id) {
     case "triangles": return e.blocks.reduce((n, b) => n + b.hp, 0);
@@ -20,6 +44,7 @@ export function observe(e, seconds, emit = () => {}) {
   const infection = kind === "infection";
   const balls = e.balls;
   const bins = [];
+  const samples = [];
   let tick = 0, leader, previousLeader, switches = 0, infections = 0, eliminated = 0;
   let active = balls.length, colors = infection ? active : null;
   let lastAction = 0, quiet = 0, lastMotion = 0, still = 0, changes = 0;
@@ -69,6 +94,11 @@ export function observe(e, seconds, emit = () => {}) {
       }
     }
     if (invalid) break;
+    if (infection && tick % (HZ / 2) === 0) {
+      const counts = Array(balls.length).fill(0);
+      for (const b of balls) counts[b.colorId]++;
+      samples.push(counts);
+    }
     if (infection && changes > before) {
       const counts = new Map();
       for (const b of balls) counts.set(b.colorId, (counts.get(b.colorId) ?? 0) + 1);
@@ -119,5 +149,6 @@ export function observe(e, seconds, emit = () => {}) {
   }
   for (const b of bins) b.distance = Math.round(b.distance);
   return { kind, tick, end, invalid, active, colors, infections, eliminated, switches, changes,
+    participants: balls.length, duel: infection ? duelMetrics(samples, end?.winner) : null,
     impacts: e.impactCount, cells: cells.size, stillTicks: still, quietTicks: quiet, bins };
 }

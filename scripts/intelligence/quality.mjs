@@ -26,20 +26,37 @@ export function similarity(c, other) {
   return 1 - distance;
 }
 
-export function score(t, nearest) {
+export function tension(t) {
+  if (t.duel) {
+    const d = t.duel;
+    return clamp(0.27 * d.close + 0.18 * d.uncertainty + 0.22 * clamp(d.sustainedTurns / 4) +
+      0.18 * clamp(d.comeback * 2) + 0.15 * clamp(d.lateTurns));
+  }
+  const { bins } = t;
+  const late = bins.slice(-Math.ceil(bins.length / 5));
+  if (t.kind === "survival") {
+    const duel = bins.filter(b => b.active === 2).length / bins.length;
+    return 0.5 * clamp(duel * 4) + 0.5 * mean(late.map(b => Number(b.active >= 2)));
+  }
+  // For objectives/races use the timing of milestones, never imaginary leaders.
+  return 0.5 * clamp(mean(bins.map(b => Number(b.changes > 0))) * 5) +
+    0.5 * clamp(mean(late.map(b => Number(b.changes > 0))) * 5);
+}
+
+export function score(t, nearest = 0) {
   const { bins, kind } = t;
   const infection = kind === "infection";
-  const activity = b => 0.6 * clamp(b.distance / 65) + 0.3 * clamp(b.changes) + 0.1 * clamp(b.impacts / 3);
+  const meaningful = b => infection ? clamp(b.changes * 4 / t.participants) : clamp(b.changes);
+  const activity = b => 0.65 * clamp(b.distance / 55) + 0.35 * meaningful(b);
   const parts = Array.from({ length: 5 }, (_, i) =>
     bins.slice(Math.floor(bins.length * i / 5), Math.floor(bins.length * (i + 1) / 5)));
   const coverage = mean(parts.map(part => Number(part.some(b => b.changes))));
-  const density = mean(bins.map(b => clamp(b.changes)));
-  const suspense = infection ? 0.6 * clamp(t.switches / 8) +
-    0.4 * mean(bins.map(b => Number(b.colors >= 3))) :
-    0.5 * coverage + 0.5 * mean(parts.slice(-2).map(p => Number(p.some(b => b.changes))));
+  const density = mean(bins.map(meaningful));
+  const suspense = tension(t);
+  const readability = clamp(1 - Math.max(0, t.participants - 4) / 28);
   const raw = {
     opening: 15 * mean(bins.slice(0, 3).map(activity)),
-    regularity: 20 * (0.8 * mean(bins.map(activity)) + 0.2 * clamp(t.cells / 30)),
+    regularity: 20 * (0.8 * mean(bins.map(activity)) + 0.2 * readability),
     progress: 20 * (0.6 * coverage + 0.4 * clamp(density * (infection ? 2 : 5))),
     suspense: 20 * suspense,
     finale: 15 * (0.6 * mean(bins.slice(-6).map(activity)) + 0.4 * Number(bins.slice(-6).some(b => b.changes))),
