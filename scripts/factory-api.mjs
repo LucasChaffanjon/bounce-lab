@@ -8,6 +8,7 @@ import { createProvider } from "./creative/provider.mjs";
 import { openStore } from "./creative/store.mjs";
 import { readRequest, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
 import { createSearchService } from "./intelligence/service.mjs";
+import { discoveryService } from "./intelligence/discovery.mjs";
 
 export function checkToken(token) {
   if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]{32,256}={0,2}$/.test(token)
@@ -86,7 +87,8 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
   const data = await catalog();
   const history = store ?? await openStore().catch(() => null);
   const queue = createQueue(worker, limits.timeoutMs, history);
-  const searches = createSearchService(data, history);
+  const searches = createSearchService(data, history, () => discoveries.busy());
+  const discoveries = discoveryService(data, history, () => searches.busy());
   const shutdown = new AbortController();
   const pending = new Set();
   async function plan({ mode, search, game }) {
@@ -127,6 +129,39 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
         try { return send(200, await task); }
         finally { pending.delete(task); }
       }
+      if (url.startsWith("/discoveries") || url.startsWith("/vault")) {
+        if (!history?.vault) throw httpError(503, "Seed Vault indisponible");
+        const input = async () => {
+          const text = await body(req);
+          shutdown.signal.throwIfAborted();
+          try { return JSON.parse(text); } catch { throw httpError(400, "JSON illisible"); }
+        };
+        if (method === "GET" && url === "/discoveries") return send(200, { items: discoveries.recent() });
+        if (method === "POST" && url === "/discoveries") {
+          const run = discoveries.start(await input());
+          res.setHeader("Location", "/discoveries/" + run.id);
+          return send(202, run);
+        }
+        const task = /^\/discoveries\/([a-f0-9-]{36})(\/resume)?$/.exec(url);
+        if (task?.[2]) {
+          if (method === "POST") return send(202, discoveries.resume(task[1], await input()));
+        } else if (task) {
+          if (method === "DELETE") return send(200, await discoveries.cancel(task[1]));
+          if (method === "GET") return send(200, discoveries.get(task[1]));
+        }
+        if (method === "GET" && (url === "/vault" || url.startsWith("/vault?"))) {
+          return send(200, { items: history.vault.list(new URLSearchParams(url.slice(7))) });
+        }
+        const item = /^\/vault\/([a-f0-9-]{36})(\/select)?$/.exec(url);
+        if (item?.[2] && method === "POST") {
+          const value = await input();
+          if (!value || Object.getPrototypeOf(value) !== Object.prototype || Object.keys(value).length) {
+            throw httpError(422, "Fournir un objet vide");
+          }
+          return send(200, discoveries.select(item[1]));
+        }
+        if (item && !item[2] && method === "GET") return send(200, history.vault.candidate(item[1]));
+      }
       if (method === "POST" && url === "/searches") {
         const text = await body(req);
         shutdown.signal.throwIfAborted();
@@ -142,7 +177,9 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
       }
       if (method === "POST" && url === "/jobs") {
         const concept = req.headers["x-bounce-concept-id"];
-        const job = queue.add(data.validate(await body(req), concept !== undefined), concept);
+        const config = data.validate(await body(req), concept !== undefined);
+        history?.vault?.guard(config, concept, data.engineVersion);
+        const job = queue.add(config, concept);
         res.setHeader("Location", "/jobs/" + job.id);
         return send(202, job);
       }
@@ -168,7 +205,7 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
       shutdown.abort();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();
-      await Promise.all([stopped, queue.close(), searches.close(), Promise.allSettled(pending)]);
+      await Promise.all([stopped, queue.close(), searches.close(), discoveries.close(), Promise.allSettled(pending)]);
       if (!store) history?.close();
     },
   };

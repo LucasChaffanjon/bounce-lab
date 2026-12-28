@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { httpError } from "../jobs.mjs";
 import { search, settings, validateParameters } from "./search.mjs";
 
-function select(data, plan, id, options, report, preview) {
+export function select(data, plan, id, options, report, preview) {
   const best = report.best;
   const { end, bins } = best.telemetry;
   if (preview) best.config.duration = 65;
@@ -15,12 +15,12 @@ function select(data, plan, id, options, report, preview) {
 }
 
 // Single admission slot per Factory. Worker scheduling never determines ranking.
-export function createSearchService(data, store) {
+export function createSearchService(data, store, otherBusy = () => false) {
   const tasks = new Map();
   let active;
   function submit(input, preview = false) {
     if (!store) throw httpError(503, "Historique indisponible");
-    if (active) throw httpError(429, "Recherche déjà en cours");
+    if (active || otherBusy()) throw httpError(429, "Recherche déjà en cours");
     if (!input || typeof input.conceptId !== "string") throw httpError(422, "Concept requis");
     const { conceptId, ...raw } = input;
     const draft = store.draft(conceptId);
@@ -65,6 +65,7 @@ export function createSearchService(data, store) {
     return active;
   }
   return {
+    busy: () => !!active,
     add(text) {
       let input;
       try { input = JSON.parse(text); } catch { throw httpError(400, "JSON illisible"); }

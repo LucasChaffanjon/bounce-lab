@@ -5,6 +5,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { outputDirectory } from "../paths.mjs";
 import { httpError } from "../jobs.mjs";
+import { createVault } from "../intelligence/vault.mjs";
 
 const unavailable = () => httpError(503, "Compteurs ou historique indisponibles");
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -21,6 +22,7 @@ export async function openStore() {
 
 export function createStore(file) {
   const db = new DatabaseSync(file, { timeout: 2000, allowExtension: false });
+  let vault;
   try {
     db.exec('PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF;');
     db.exec(`
@@ -39,6 +41,7 @@ export function createStore(file) {
         reserved INTEGER NOT NULL CHECK(reserved>=0), input INTEGER, output INTEGER, cost INTEGER
       ) STRICT;
     `);
+    vault = createVault(db, transaction);
   } catch (error) { db.close(); throw error; }
 
   function transaction(action) {
@@ -66,6 +69,7 @@ export function createStore(file) {
   }
 
   return {
+    vault,
     close: () => db.close(),
     usage,
     // Creation of the paid ledger requires a separate, local operator action.

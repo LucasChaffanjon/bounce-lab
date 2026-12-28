@@ -84,8 +84,11 @@ export function rank(rows) {
   return { explored: rows.length, valid: ranked.length, reasons, best: ranked[0] ?? null };
 }
 
-export async function search(data, base, input, { history = [], signal, progress = () => {} } = {}) {
+export async function search(data, base, input, {
+  history = [], signal, progress = () => {}, workerCount = 2, indices,
+} = {}) {
   const options = settings(input, base.seed);
+  if (![1, 2].includes(workerCount)) throw httpError(422, "Nombre de workers invalide");
   const game = data.validate(JSON.stringify(base), true).game;
   validateParameters(game, options.parameters);
   if (base.export.profile !== "fullhd30" || base.rhythmTrack !== null && family(game) !== "open") {
@@ -106,10 +109,10 @@ export async function search(data, base, input, { history = [], signal, progress
       const dispatch = w => {
         if (next === options.count) return;
         const index = next++;
-        const config = data.validate(JSON.stringify(candidate(base, options, index)), true);
+        const config = data.validate(JSON.stringify(candidate(base, options, indices?.[index] ?? index)), true);
         w.postMessage({ index, config });
       };
-      for (let i = 0; i < Math.min(2, options.count); i++) {
+      for (let i = 0; i < Math.min(2, workerCount, options.count); i++) {
         const w = new Worker(new URL("./worker.mjs", import.meta.url), {
           workerData: { game, limits: options, history }, env: {}, execArgv: [],
           resourceLimits: { maxOldGenerationSizeMb: 128 },
@@ -120,7 +123,7 @@ export async function search(data, base, input, { history = [], signal, progress
         w.on("message", row => {
           try {
             rows[row.index] = row;
-            progress(++completed, options.count);
+            progress(++completed, options.count, row);
             if (completed === options.count) resolve();
             else dispatch(w);
           } catch (e) { reject(e); }

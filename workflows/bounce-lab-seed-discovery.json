@@ -1,0 +1,275 @@
+{
+  "name": "Bounce Lab — Seed Discovery V2.8",
+  "nodes": [
+    {
+      "id": "ac80cc45-52cf-4efb-96fe-26cf5eb76200",
+      "name": "Démarrage manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ac80cc45-52cf-4efb-96fe-26cf5eb76201",
+      "name": "Découvrir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -470,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/discoveries",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"game\":\"infection\",\"profile\":\"auto\",\"preset\":\"advanced\",\"workers\":2,\"batchSize\":64,\"timeoutMs\":1800000}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db1",
+      "name": "Attendre",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db2",
+      "name": "Avancement",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -10,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:8787/discoveries/{{ $('Découvrir').first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db3",
+      "name": "En cours",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db3",
+              "leftValue": "={{ $json.status === \"running\" && $runIndex < 371 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db4",
+      "name": "Sélection disponible",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        450,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db4",
+              "leftValue": "={{ $json.status === \"completed\" && $json.eligible > 0 && $json.id === $('Découvrir').first().json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ac80cc45-52cf-4efb-96fe-26cf5eb76205",
+      "name": "Seed Vault",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:8787/vault?run={{ $json.id }}&limit=20",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "ac80cc45-52cf-4efb-96fe-26cf5eb76209",
+      "name": "Report",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        910,
+        250
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ $json.error || \"Découverte inachevée, vérifier la recherche avant reprise\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Découvrir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Découvrir": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre": {
+      "main": [
+        [
+          {
+            "node": "Avancement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avancement": {
+      "main": [
+        [
+          {
+            "node": "En cours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "En cours": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sélection disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sélection disponible": {
+      "main": [
+        [
+          {
+            "node": "Seed Vault",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

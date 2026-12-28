@@ -2,6 +2,67 @@
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## Découverte de seeds et diversité V2.8
+
+La [mission 009A](docs/mission-009a.md) détaille les mesures sur 7 500 simulations, les paramètres, la reprise, les deux rendus de contrôle et les limites statistiques. La recherche fonctionne localement avec Node.js 26 et SQLite. Aucun fournisseur IA n’est sollicité par ces routes.
+
+Dans un premier terminal PowerShell, démarrer la Factory à la racine du projet. Utiliser le même jeton privé aléatoire de 32 octets en hexadécimal que pour le credential Factory.
+
+```powershell
+$secret = Read-Host "Jeton Factory" -AsSecureString
+$env:BOUNCE_LAB_API_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+$env:BOUNCE_AI_PROVIDER = 'mock'
+npm.cmd run factory
+```
+
+Dans un second terminal, lancer une première recherche sans rendu. Le serveur attribue un préfixe unique si `seed` est omis. Garder l’identifiant affiché pour une reprise.
+
+```powershell
+$secret = Read-Host "Jeton Factory" -AsSecureString
+$token = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+$base = 'http://127.0.0.1:8787'
+$h = @{ Authorization = "Bearer $token" }
+function Send-BounceJson($route, $payload, $headers = $h) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($payload | ConvertTo-Json -Depth 20 -Compress))
+    Invoke-RestMethod -Uri "$base/$route" -Method Post -Headers $headers -Body $bytes -ContentType 'application/json' -MaximumRedirection 0
+}
+$run = Send-BounceJson 'discoveries' @{ game='infection'; preset='advanced'; profile='auto'; count=2000; workers=2; batchSize=64; timeoutMs=1800000 }
+$run.id
+do {
+    Start-Sleep -Seconds 5
+    $run = Invoke-RestMethod "$base/discoveries/$($run.id)" -Headers $h
+    Write-Host "$($run.status) $($run.completed)/$($run.options.count)"
+} while ($run.status -eq 'running')
+$run.summary | Format-Table family,tested,valid,eligible,median,blocked
+if ($run.error) { throw $run.error }
+$list = Invoke-RestMethod "$base/vault?run=$($run.id)&limit=20" -Headers $h
+$list.items | Format-Table id,family,seed,duration,total,suspense,rarity
+```
+
+Les profils sont `classic`, `suspense`, `rare`, `experimental` et le choix automatique `auto`. La politique initiale est de 40/30/20/10. Une recherche peut légitimement terminer sans présélection. Pour interrompre une recherche active, exécuter `Invoke-RestMethod "$base/discoveries/$($run.id)" -Method Delete -Headers $h`. Pour reprendre, utiliser `$run = Send-BounceJson "discoveries/$($run.id)/resume" @{timeoutMs=3600000}` puis relancer la boucle. Les 20 dernières recherches sont consultables via `GET /discoveries`.
+
+**Rendu facultatif** après examen manuel d’un candidat disponible. La sélection réserve le candidat une fois. Le MP4 est créé uniquement par la commande qui envoie le travail à `/jobs`.
+
+```powershell
+$candidateId = [guid](Read-Host "Identifiant du candidat retenu")
+$candidate = Invoke-RestMethod "$base/vault/$candidateId" -Headers $h
+$candidate.telemetry.end
+$plan = Send-BounceJson "vault/$candidateId/select" @{}
+$job = Send-BounceJson 'jobs' $plan.config ($h + @{'X-Bounce-Concept-Id'=$plan.conceptId})
+do {
+    Start-Sleep -Seconds 5
+    $job = Invoke-RestMethod "$base/jobs/$($job.id)" -Headers $h
+} while ($job.status -in @('queued','running'))
+if ($job.status -ne 'completed' -or !$job.result.verified -or !$job.result.fullyDecoded) { throw "Échec de validation $($job.error)" }
+$job.result
+```
+
+Dans n8n, importer [Seed Discovery](workflows/bounce-lab-seed-discovery.json), conserver le workflow inactif et associer aux trois nœuds HTTP le credential Header Auth **Bounce Lab Factory** existant. Le champ `Authorization` contient `Bearer` suivi d’un espace et du jeton. Lancer manuellement, ajuster le JSON du nœud Découvrir si nécessaire, puis consulter la sortie Seed Vault. Le workflow utilise `host.docker.internal:8787`, attend cinq secondes entre consultations, s’arrête après 372 contrôles et ne rend ni ne publie de vidéo. Adapter ensemble délai et plafond de consultations pour une longue recherche.
+
+Les commandes `npm.cmd run test:discovery` et `npm.cmd run benchmark:discovery` lancent respectivement les tests et une étude isolée de 500, 2 000 puis 5 000 seeds. La commande facultative `node tests/discovery-render.mjs HORODATAGE` rend jusqu’à deux présélections de cette étude. Remplacer HORODATAGE par le nom numérique du dossier affiché par le benchmark.
+
 ## Production intelligente V2.7
 
 Consulter [l’audit des 18 jeux, les scores et les mesures](docs/mission-008.md). La production intelligente valide la fin de partie avant encodage. Une prévisualisation de cinq secondes ou un export Studio à durée imposée ne vaut pas validation éditoriale.

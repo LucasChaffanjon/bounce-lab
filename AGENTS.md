@@ -77,6 +77,15 @@
 - Partie standard de 65 à 87 s, puis 3 s de célébration animée et arrondi à la seconde supérieure, maximum vidéo 90 s. N’ajouter ni écran noir, image dupliquée, ralentissement de remplissage ou attente. Comparer tick et résultat du rendu au plan. Vérifier le nombre d’images de résultat et le décodage intégral avant publication locale.
 - Lancer npm run test:intelligence, npm run benchmark:search et npm run test:intelligence:render en complément des suites générales. Vérifier le workflow inactif workflows/bounce-lab-intelligent-production.json et ses deux boucles bornées. Ne pas confondre graphe validé, appel depuis Docker et exécution réelle de n8n.
 
+## Découverte de seeds et diversité V2.8
+
+- Ne pas optimiser uniquement la facilité de production, le nombre d’objets ou la quantité d’impacts. Rechercher des affrontements lisibles, des retournements significatifs et du suspense. Explorer les configurations rares sans sacrifier la qualité. Maintenir une diversité de jeux et de styles. Les scores et proportions éditoriales restent des hypothèses à confronter aux futures statistiques TikTok.
+- Toute production doit aller jusqu’à sa véritable conclusion. Tous les textes visibles dans les vidéos sont en anglais. Conserver le Studio et la documentation en français. Aucune publication ou planification automatique.
+- Lire docs/mission-009a.md. Garder les anciennes routes et les budgets de scripts/intelligence/search.mjs. Les découvertes réutilisent ces workers sans IA. Une seule recherche active par Factory, un à deux workers, lots de 8 à 128, délai borné. Aucun changement de règles, de seed ou de paramètres en cours de partie.
+- Conserver un plancher d’exploration pour chaque famille homogène, un ordre reproductible à historique égal et les compteurs entiers. Mesurer les durées censurées séparément. Évaluer la rareté sur les autres seeds de la même famille après les contrôles de validité. Ne rien sélectionner sur un report ou une interruption.
+- Préserver les tables discoveries, trials et vault de la base Factory. Modifier la révision dans editorial.mjs lors d’un changement incompatible des familles, de la télémétrie, de l’éligibilité ou du classement. Refuser les versions incompatibles et rejouer le candidat avant réservation atomique. Seul POST /jobs avec le concept sélectionné déclenche la production.
+- Lancer npm run test:discovery et npm run benchmark:discovery. Garder les bases de benchmark et les vidéos sous renders, hors Git. Le workflow bounce-lab-seed-discovery.json reste manuel, borné et sans rendu. Distinguer sa vérification statique d’une exécution n8n.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.
