@@ -21,6 +21,9 @@ export function createVault(db, transaction) {
       merit REAL, candidate TEXT, conceptId TEXT UNIQUE, UNIQUE(game,seed)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS vault_run ON vault(run, family);
+    CREATE TABLE IF NOT EXISTS editorial_scores (
+      candidate TEXT, version INTEGER, report TEXT NOT NULL, PRIMARY KEY(candidate,version)
+    ) STRICT;
   `);
   const save = db.prepare("UPDATE discoveries SET state=? WHERE id=?");
   const record = db.prepare("INSERT INTO trials VALUES(?,?,?,?,?,?,?,?,?,?,?)");
@@ -103,7 +106,7 @@ export function createVault(db, transaction) {
         save.run(encode(run), run.id);
       });
     },
-    list(params) {
+    list(params, balanced = false) {
       const clauses = [], values = [];
       for (const [k,v] of params) {
         if (["limit","offset"].includes(k)) continue;
@@ -115,15 +118,21 @@ export function createVault(db, transaction) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset) || offset < 0 ||
           params.size !== new Set(params.keys()).size) throw httpError(422,"Pagination invalide");
       if (!params.has("status")) clauses.push(status + "='ready'");
+      const order = balanced ? "row_number() OVER (PARTITION BY v.family ORDER BY v.merit DESC,v.seed), " : "";
       return db.prepare(`SELECT v.id,v.run,v.family,v.game,v.seed,v.profile,v.engine,v.tick,v.total,v.suspense,
         v.rarity,v.reference,v.merit,${status} status` + join + "WHERE " + clauses.join(" AND ") +
-        " ORDER BY v.merit DESC,v.seed LIMIT ? OFFSET ?").all(...values, limit, offset).map(describe);
+        " ORDER BY " + order + "v.merit DESC,v.seed LIMIT ? OFFSET ?").all(...values, limit, offset).map(describe);
+    },
+    saveScore(id, report) {
+      db.prepare("INSERT OR REPLACE INTO editorial_scores VALUES(?,?,?)").run(id,report.score.version,encode(report));
     },
     candidate(id) {
       const row = db.prepare("SELECT v.*,p.jobId,p.result," + status + " status" + join + "WHERE v.id=?").get(id);
       if (!row) throw httpError(404, "Candidat inconnu");
       const { candidate, ...meta } = row;
-      return { ...describe(meta), ...JSON.parse(candidate), result: JSON.parse(row.result) };
+      const report = db.prepare("SELECT report FROM editorial_scores WHERE candidate=? AND version=2").get(id);
+      return { ...describe(meta), ...JSON.parse(candidate), result: JSON.parse(row.result),
+        ...(report && { editorial: JSON.parse(report.report) }) };
     },
     reserve(id, plan, writePlan) {
       transaction(() => {

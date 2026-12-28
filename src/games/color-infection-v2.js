@@ -439,6 +439,7 @@ export function draw(e, c) {
     c.restore();
   }
 
+  if (e.presentation) return; // Percentage moves to the editorial scoreboard.
   // Calcul de la couleur dominante
   const active = e.balls.filter((b) => b.alive);
   const counts = new Map();

@@ -152,6 +152,13 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
         if (method === "GET" && (url === "/vault" || url.startsWith("/vault?"))) {
           return send(200, { items: history.vault.list(new URLSearchParams(url.slice(7))) });
         }
+        if (url === "/vault/rank" && method === "POST") return send(200, discoveries.rank(await input()));
+        const editorial = /^\/vault\/([a-f0-9-]{36})\/(rescore|direct)$/.exec(url);
+        if (editorial && method === "POST") {
+          const value = await input();
+          return send(200, editorial[2] === "direct" ? discoveries.select(editorial[1],value)
+            : discoveries.rescore(editorial[1],value));
+        }
         const item = /^\/vault\/([a-f0-9-]{36})(\/select)?$/.exec(url);
         if (item?.[2] && method === "POST") {
           const value = await input();

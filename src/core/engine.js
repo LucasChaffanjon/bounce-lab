@@ -1,5 +1,6 @@
 import { createRandom, resolveSeed } from "./random.js";
 import { drawEnglishHud } from "./outcome.js";
+import { backdrop, presentationHud } from "./presentation.js";
 import { W, H, TAU, color, glow, bgGrid } from "./utils.js";
 
 export class Engine {
@@ -288,6 +289,7 @@ export class Engine {
 
         const relativeVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
 
+        this.onPairContact?.(a, b, relativeVelocity < 0);
         if (relativeVelocity >= 0) continue;
 
         const impulse =
@@ -317,7 +319,8 @@ export class Engine {
   render() {
     const c = this.ctx;
 
-    bgGrid(c, this.elapsed);
+    if (this.presentation) backdrop(this,c);
+    else bgGrid(c, this.elapsed);
 
     this.mode?.drawBackground?.(this, c);
 
@@ -330,7 +333,7 @@ export class Engine {
       c.save();
 
       for (let j = 1; j < b.trail.length; j++) {
-        c.globalAlpha = 0.04 + (0.38 * j) / b.trail.length;
+        c.globalAlpha = (0.04 + (0.38 * j) / b.trail.length) * (this.presentation?.style.trails ?? 1);
 
         c.strokeStyle = b.color;
         c.lineWidth = Math.max(1, b.r * 0.32);
@@ -352,7 +355,7 @@ export class Engine {
 
       c.save();
 
-      glow(c, b.color, 18);
+      glow(c, b.color, this.presentation?.style.glow ?? 18);
 
       const gr = c.createRadialGradient(
         b.x - b.r * 0.34,
@@ -375,10 +378,10 @@ export class Engine {
 
       c.restore();
 
-      if (this.mode?.competitive) {
+      if (this.mode?.competitive || (this.presentation && this.mode.id === "triangles")) {
         c.fillStyle = "#06101c";
 
-        c.font = `bold ${Math.max(10, b.r * 0.8)}px system-ui`;
+        c.font = `bold ${Math.max(this.presentation ? 12 : 10, b.r * 0.8)}px system-ui`;
 
         c.textAlign = "center";
         c.textBaseline = "middle";
@@ -389,7 +392,8 @@ export class Engine {
 
     this.mode?.drawOverlay?.(this, c);
 
-    if (this.renderLocale === "en") drawEnglishHud(this, c);
+    if (this.presentation) presentationHud(this,c);
+    else if (this.renderLocale === "en") drawEnglishHud(this, c);
     else this.drawStudioHud(c);
 
     this.afterRender?.();

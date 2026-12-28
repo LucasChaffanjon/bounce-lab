@@ -6,6 +6,8 @@ import { options, revision, nextBatch } from "./editorial.mjs";
 import { search, settings } from "./search.mjs";
 import { evaluate } from "./quality.mjs";
 import { select } from "./service.mjs";
+import { inspect, scoreV2 } from "./insights.mjs";
+import { direct } from "./director.mjs";
 
 async function execute(data, vault, run, signal) {
   const o = run.options;
@@ -82,6 +84,13 @@ export function discoveryService(data, store, otherBusy = () => false) {
   function compatible(row) {
     if (row.engine !== data.engineVersion || row.revision !== revision) throw httpError(409,"Version obsolète");
   }
+  function diverse(row, policy) {
+    const recent = vault.history().slice(0,2);
+    return recent.length < 2 || !(
+      (policy.requested === "auto" && recent.every(p => p.profile === row.profile)) ||
+      (["auto","infection","infection-mobile"].includes(policy.requestedGame) && recent.every(p => p.game === row.game))
+    );
+  }
   return {
     busy: () => !!active,
     get,
@@ -126,18 +135,42 @@ export function discoveryService(data, store, otherBusy = () => false) {
       active?.controller.abort();
       await active?.done.catch(() => {});
     },
-    select(id) {
+    rank(input) {
+      check();
+      if (!input || Object.getPrototypeOf(input)!==Object.prototype ||
+          Object.entries(input).some(([k,v])=>k!=="weights" && (!["game","profile","family","run"].includes(k) || typeof v!=="string"))) {
+        throw httpError(422,"Filtres de classement invalides");
+      }
+      const items=[];
+      const { weights, ...filters }=input;
+      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true)) {
+        if (!diverse(row,get(row.run).options.decision)) continue;
+        const { score, insights }=this.rescore(row.id,{ weights });
+        items.push({ id:row.id, family:row.family, game:row.game, seed:row.seed, score, clarity:insights.clarity.value });
+      }
+      items.sort((a,b)=>b.score.total-a.score.total);
+      return { items, ...(items.length ? {} : { error:"NO_VALID_CANDIDATE" }) };
+    },
+    rescore(id, input = {}) {
+      check();
+      if (!input || Object.getPrototypeOf(input)!==Object.prototype || Object.keys(input).some(k=>k!=="weights")) {
+        throw httpError(422,"Options de score invalides");
+      }
+      const row = vault.candidate(id);
+      compatible(row);
+      const insights = inspect(data, data.validate(JSON.stringify(row.config),true), row.telemetry);
+      const score = scoreV2(row.telemetry,row.score,insights,input.weights);
+      const report = { insights,score };
+      vault.saveScore(id,report);
+      return { id, seed:row.seed, legacy:{ version:1, ...row.score }, ...report };
+    },
+    select(id, editorial) {
       check();
       const row = vault.candidate(id);
       compatible(row);
       if (row.status !== "ready") throw httpError(409,"Candidat indisponible");
       const run = get(row.run);
-      const recent = vault.history().slice(0, 2);
-      const policy = run.options.decision;
-      if (recent.length === 2 && (
-        (policy.requested === "auto" && recent.every(p => p.profile === row.profile)) ||
-        (["auto", "infection"].includes(policy.requestedGame) && recent.every(p => p.game === row.game))
-      )) throw httpError(409, "Diversité requise après deux productions consécutives");
+      if (!diverse(row,run.options.decision)) throw httpError(409, "Diversité requise après deux productions consécutives");
       const config = data.validate(JSON.stringify(row.config), true);
       const limits = settings({}, config.seed);
       const best = evaluate(data, config, limits, []);
@@ -153,6 +186,13 @@ export function discoveryService(data, store, otherBusy = () => false) {
       plan.preview = false;
       Object.assign(plan.selection, { vaultId: id, profile: row.profile, family: row.family,
         rarity: row.rarity, reference: row.reference, suspense: row.suspense, revision });
+      if (editorial !== undefined) {
+        if (!editorial || Object.getPrototypeOf(editorial)!==Object.prototype ||
+            Object.keys(editorial).some(k=>!["theme","weights"].includes(k))) throw httpError(422,"Options de présentation invalides");
+        const { insights, score } = this.rescore(id,{ weights:editorial.weights });
+        const presentation = direct(plan,insights,score,editorial.theme);
+        Object.assign(plan.selection,{ presentation, scoreV2:score, scoreVersion:2 });
+      }
       vault.reserve(id, plan, () => store.save(plan, "vault", data.engineVersion));
       return plan;
     },

@@ -47,7 +47,7 @@ export async function produce({ text, output: name, sample, signal, selection, c
     metadata.git = await gitInfo(signal);
     progress({ phase: "simulation" });
     log("Simulation et rendu WebM");
-    const rendered = await renderWebm(text, sample, webm, signal, log, progress);
+    const rendered = await renderWebm(text, sample, webm, signal, log, progress, selection?.presentation);
     Object.assign(metadata, rendered.manifest, {
       browser: rendered.browser, renderMs: rendered.renderMs,
       webm: { bytes: rendered.bytes, sha256: await fingerprint(webm, signal) },
@@ -70,9 +70,15 @@ export async function produce({ text, output: name, sample, signal, selection, c
     if (selection) {
       verifyOutcome(metadata, selection);
       metadata.selection = selection;
+      if (selection.presentation) {
+        if (!isDeepStrictEqual(metadata.presentation, selection.presentation)) throw Error("PRESENTATION_MISMATCH");
+        metadata.jobId = path.basename(output, ".mp4");
+        metadata.creativePlan = selection.creativePlan;
+      }
       metadata.outcomeVerified = true;
     }
     metadata.mp4.sha256 = await fingerprint(result.path, signal);
+    if (selection?.presentation) metadata.videoId = metadata.mp4.sha256;
     metadata.mp4.file = name;
     metadata.validationMs = performance.now() - validationStart;
     metadata.totalMs = performance.now() - start;

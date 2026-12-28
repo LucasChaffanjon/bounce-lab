@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "factory": "node scripts/factory.mjs",
+    "test:editorial": "node --test tests/integration/editorial.test.mjs",
+    "test:editorial:render": "node tests/editorial-render.mjs",
     "test:discovery": "node --test tests/integration/discovery.test.mjs",
     "benchmark:discovery": "node tests/discovery-benchmark.mjs",
     "test:intelligence": "node --test tests/integration/intelligence.test.mjs",

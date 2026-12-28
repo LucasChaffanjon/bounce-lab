@@ -82,7 +82,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
         if (!history) throw httpError(503, "Historique indisponible");
         const plan = history.attach(conceptId, config, job.id);
         config = plan.config;
-        selection = plan.selection;
+        selection = plan.selection?.presentation ? { ...plan.selection, creativePlan:plan } : plan.selection;
         job.conceptId = conceptId;
       }
       jobs.set(job.id, job);

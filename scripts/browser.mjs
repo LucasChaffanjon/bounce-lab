@@ -52,7 +52,7 @@ export async function saveWebm(page, target, bytes) {
   });
 }
 
-export async function renderWebm(text, sample, target, signal, log, progress = () => {}) {
+export async function renderWebm(text, sample, target, signal, log, progress = () => {}, presentation) {
   return withStudio(async (page, browser) => {
     page.on("console", msg => {
       const match = /^WebM (.+) (\d+)\/(\d+)$/.exec(msg.text());
@@ -70,7 +70,7 @@ export async function renderWebm(text, sample, target, signal, log, progress = (
       });
       await page.locator("#local-resource").setInputFiles(sample);
     }
-    const result = await page.evaluate(async text => {
+    const result = await page.evaluate(async ({ text, presentation }) => {
       const { loadConfig, validatePreset, resolveTrack } = await import("/src/core/config.js");
       const { renderConfiguration } = await import("/src/core/recorder.js");
       const tracks = await (await fetch("/rhythm-tracks.json")).json();
@@ -85,7 +85,7 @@ export async function renderWebm(text, sample, target, signal, log, progress = (
       } catch (error) { return { invalid: error.message }; }
       const start = performance.now();
       const { blob, manifest } = await renderConfiguration(config, {
-        tracks, presets, sampleFile,
+        tracks, presets, sampleFile, presentation,
         onProgress({ phase, completed, total }) {
           if (phase !== "Vidéo" || completed % 30 === 0 || completed === total) {
             console.log("WebM " + phase + " " + completed + "/" + total);
@@ -94,7 +94,7 @@ export async function renderWebm(text, sample, target, signal, log, progress = (
       });
       window.rendered = blob;
       return { renderMs: performance.now() - start, bytes: blob.size, manifest };
-    }, text);
+    }, { text, presentation });
     if (result.invalid) throw Object.assign(Error(result.invalid), { exitCode: 2 });
     await assertJob(path.dirname(target));
     await saveWebm(page, target, result.bytes);

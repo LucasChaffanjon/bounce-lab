@@ -86,6 +86,14 @@
 - Préserver les tables discoveries, trials et vault de la base Factory. Modifier la révision dans editorial.mjs lors d’un changement incompatible des familles, de la télémétrie, de l’éligibilité ou du classement. Refuser les versions incompatibles et rejouer le candidat avant réservation atomique. Seul POST /jobs avec le concept sélectionné déclenche la production.
 - Lancer npm run test:discovery et npm run benchmark:discovery. Garder les bases de benchmark et les vidéos sous renders, hors Git. Le workflow bounce-lab-seed-discovery.json reste manuel, borné et sans rendu. Distinguer sa vérification statique d’une exécution n8n.
 
+## Direction éditoriale V2.9
+
+- L’utilisateur préfère la lisibilité de Color Infection V1 à quatre balles. En V2, privilégier trois à cinq participants avec infection-mobile. Garder les parties plus denses pour diversifier les comparaisons. Ne pas généraliser cette préférence aux autres mécaniques ou en déduire une performance TikTok.
+- Compter les contacts par paire et par épisode dans scripts/intelligence/insights.mjs. Un rebond peut précéder une remontée. La transmission passe par les traînées. Ne jamais annoncer un sauvetage sur la seule base d’une proximité temporelle. Ne consommer aucun tirage aléatoire et ne modifier aucun état de jeu dans les observateurs.
+- Conserver score historique et score V2 dans des champs distincts. Comparer à version et pondérations identiques après les filtres éliminatoires. Rejouer avant réservation. Isoler les nouvelles analyses de la télémétrie 009A. Préserver les anciennes réservations, y compris les échecs.
+- Le Director local choisit des événements observés, des légendes anglaises fermées et un thème connu. Aucun appel IA. Tout futur modèle ne pourra proposer que des choix bornés et revérifiés. Garder les couleurs fonctionnelles et les traînées infectieuses. Réserver les effets de présentation au rendu dédié. Vérifier la lisibilité mobile, les effectifs, la chronologie, les marges et la véritable conclusion.
+- Consulter docs/mission-009b.md. Exécuter npm run test:editorial et, pour les vérifications vidéo, npm run test:editorial:render. Ce dernier travaille sur une base d’étude isolée, sans réutiliser les candidats déjà produits. Vérifier les manifestes, les images de contrôle et le workflow manuel bounce-lab-editorial-production.json. Aucun secret, aucune publication.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.

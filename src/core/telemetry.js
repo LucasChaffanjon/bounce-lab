@@ -39,7 +39,7 @@ function objective(e, active) {
 
 // Supply a fresh headless instance. Observe the existing state at step boundaries,
 // including simultaneous infections, without changing settings or drawing.
-export function observe(e, seconds, emit = () => {}) {
+export function observe(e, seconds, emit = () => {}, sample) {
   const kind = family(e.mode.id);
   const infection = kind === "infection";
   const balls = e.balls;
@@ -129,6 +129,7 @@ export function observe(e, seconds, emit = () => {}) {
         }
       }
     }
+    sample?.(tick, e);
     if (changes !== before) {
       bin.changes += changes - before;
       lastAction = tick;

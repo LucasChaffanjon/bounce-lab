@@ -2,6 +2,40 @@
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## Direction éditoriale locale V2.9
+
+Voir le [rapport, les comparaisons et les limites](docs/mission-009b.md). Conserver le démarrage PowerShell local et la fonction `Send-BounceJson` de la section suivante. Pour rechercher en priorité des V2 à trois, quatre et cinq balles, remplacer le JSON de découverte par `@{game='infection-mobile'; preset='advanced'; count=600; profile='suspense'}`. Les recherches historiques restent disponibles.
+
+Après la recherche, ces commandes permettent d’examiner un classement V2 sans réservation. Omettre le filtre `run` en utilisant `@{}` pour consulter un échantillon de toute la bibliothèque.
+
+```powershell
+$ranking = Send-BounceJson 'vault/rank' @{run=$run.id}
+if (!$ranking.items.Count) { throw 'Aucun candidat disponible' }
+$ranking.items | Format-Table id,family,seed,clarity,@{Name='V2';Expression={$_.score.total}}
+$candidateId = [guid](Read-Host 'Identifiant à examiner')
+$review = Send-BounceJson "vault/$candidateId/rescore" @{}
+$review.insights.contacts
+$review.insights.moments
+$review.score.parts
+```
+
+Le bloc suivant réserve le candidat puis lance la production. Choisir `plum`, `midnight` ou `cobalt`, ou transmettre un objet vide pour le choix local. Après une réservation, conserver le plan pour pouvoir soumettre la même configuration si la file refuse l’admission.
+
+```powershell
+$plan = Send-BounceJson "vault/$candidateId/direct" @{theme='midnight'}
+$job = Send-BounceJson 'jobs' $plan.config ($h + @{'X-Bounce-Concept-Id'=$plan.conceptId})
+do {
+    Start-Sleep -Seconds 5
+    $job = Invoke-RestMethod "$base/jobs/$($job.id)" -Headers $h
+} while ($job.status -in @('queued','running'))
+if ($job.status -ne 'completed' -or !$job.result.verified -or !$job.result.fullyDecoded) { throw "Échec de validation $($job.error)" }
+$job.result
+```
+
+Dans n8n, importer [Editorial Production](workflows/bounce-lab-editorial-production.json) et associer les quatre nœuds HTTP au credential Header Auth **Bounce Lab Factory**. Conserver le déclencheur manuel. Le nœud Classement V2 accepte un objet vide ou un filtre, par exemple `{"family":"v2-4"}`. Le nœud Direction accepte le thème. Une exécution réussie produit un MP4 local et retourne ses métadonnées. Le workflow Seed Discovery reste indépendant.
+
+Exécuter `npm.cmd run test:editorial` pour les tests et `npm.cmd run test:editorial:render` pour les rendus comparatifs dans une base de test séparée. Les candidats déjà réservés ne sont pas rendus une seconde fois.
+
 ## Découverte de seeds et diversité V2.8
 
 La [mission 009A](docs/mission-009a.md) détaille les mesures sur 7 500 simulations, les paramètres, la reprise, les deux rendus de contrôle et les limites statistiques. La recherche fonctionne localement avec Node.js 26 et SQLite. Aucun fournisseur IA n’est sollicité par ces routes.

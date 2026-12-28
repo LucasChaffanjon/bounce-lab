@@ -1,0 +1,579 @@
+{
+  "name": "Bounce Lab — Direction éditoriale V2.9",
+  "nodes": [
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76200",
+      "name": "Démarrage manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76201",
+      "name": "Classement V2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -570,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/vault/rank",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76202",
+      "name": "Candidat disponible",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -340,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3097c41-52cf-4efb-96fe-26cf5eb76202",
+              "leftValue": "={{ !!$json.items?.[0]?.id && $json.items[0].score.version === 2 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "009bafca-521c-4bd6-aa7f-e3d69efa1db0",
+      "name": "Direction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -110,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8787/vault/{{ $json.items[0].id }}/direct",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "009bafca-521c-4bd6-aa7f-e3d69efa1db4",
+      "name": "Plan vérifié",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        120,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db4",
+              "leftValue": "={{ $json.selection?.vaultId === $('Classement V2').first().json.items[0].id && $json.selection.presentation.version === 1 && $json.selection.end.tick >= 7800 && $json.selection.end.tick <= 10440 && $json.config.duration === Math.ceil($json.selection.end.tick/120)+3 && !$json.preview }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76203",
+      "name": "Créer le travail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        350,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.config) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Bounce-Concept-Id",
+              "value": "={{ $json.conceptId }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76204",
+      "name": "Attendre",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        580,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76205",
+      "name": "État",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        810,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:8787/jobs/{{ $('Créer le travail').first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76206",
+      "name": "Continuer",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd363ec5-b77b-4228-92d4-c591ee4e2756",
+              "leftValue": "={{ [\"queued\",\"running\"].includes($json.status) && $runIndex < 959 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76207",
+      "name": "MP4 validé",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1270,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c3097c41-52cf-4efb-96fe-26cf5eb76207",
+              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $('Plan vérifié').first().json.conceptId && $json.result?.verified === true && $json.result.fullyDecoded && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.outcome.tick === $('Plan vérifié').first().json.selection.end.tick && $json.result.outcome.label === $('Plan vérifié').first().json.selection.end.label && $json.result.resultFrames >= 90 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76208",
+      "name": "Résumé",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c0",
+              "name": "concept",
+              "value": "={{ $('Plan vérifié').first().json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c1",
+              "name": "jeu",
+              "value": "={{ $('Plan vérifié').first().json.game }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c2",
+              "name": "seed",
+              "value": "={{ $('Plan vérifié').first().json.seed }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c3",
+              "name": "duree",
+              "value": "={{ $('Plan vérifié').first().json.config.duration }}",
+              "type": "number"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c4",
+              "name": "video",
+              "value": "={{ $json.result.video }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c5",
+              "name": "titre",
+              "value": "={{ $('Plan vérifié').first().json.tiktok.title }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c6",
+              "name": "description",
+              "value": "={{ $('Plan vérifié').first().json.tiktok.description }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c7",
+              "name": "hashtags",
+              "value": "={{ $('Plan vérifié').first().json.tiktok.hashtags }}",
+              "type": "array"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c8",
+              "name": "conceptId",
+              "value": "={{ $('Plan vérifié').first().json.conceptId }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c9",
+              "name": "jobId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "name": "score",
+              "type": "number",
+              "value": "={{ $('Plan vérifié').first().json.selection.scoreV2.total }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064110"
+            },
+            {
+              "name": "ticks",
+              "type": "number",
+              "value": "={{ $json.result.outcome.tick }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064111"
+            },
+            {
+              "name": "conclusion",
+              "type": "string",
+              "value": "={{ $json.result.outcome.label }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064112"
+            },
+            {
+              "name": "explores",
+              "type": "number",
+              "value": "={{ $('Plan vérifié').first().json.selection.explored }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064113"
+            },
+            {
+              "name": "valides",
+              "type": "number",
+              "value": "={{ $('Plan vérifié').first().json.selection.valid }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064114"
+            },
+            {
+              "name": "tempsRenduMs",
+              "type": "number",
+              "value": "={{ $json.result.totalMs }}",
+              "id": "d08a8bcd-bcce-45d7-b028-1cc219064115"
+            },
+            {
+              "id": "output-manifest",
+              "name": "manifest",
+              "value": "={{ $json.result.manifest }}",
+              "type": "string"
+            },
+            {
+              "id": "output-sha256",
+              "name": "sha256",
+              "value": "={{ $json.result.sha256 }}",
+              "type": "string"
+            },
+            {
+              "id": "output-vaultId",
+              "name": "vaultId",
+              "value": "={{ $('Plan vérifié').first().json.selection.vaultId }}",
+              "type": "string"
+            },
+            {
+              "id": "output-theme",
+              "name": "theme",
+              "value": "={{ $('Plan vérifié').first().json.selection.presentation.theme }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "009bafca-52cf-4efb-96fe-26cf5eb76209",
+      "name": "Interrompre",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1730,
+        230
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ $json.error || \"Aucun candidat valide, délai atteint ou rendu non vérifié\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Classement V2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classement V2": {
+      "main": [
+        [
+          {
+            "node": "Candidat disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Candidat disponible": {
+      "main": [
+        [
+          {
+            "node": "Direction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Direction": {
+      "main": [
+        [
+          {
+            "node": "Plan vérifié",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan vérifié": {
+      "main": [
+        [
+          {
+            "node": "Créer le travail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer le travail": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre": {
+      "main": [
+        [
+          {
+            "node": "État",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "État": {
+      "main": [
+        [
+          {
+            "node": "Continuer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continuer": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MP4 validé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MP4 validé": {
+      "main": [
+        [
+          {
+            "node": "Résumé",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

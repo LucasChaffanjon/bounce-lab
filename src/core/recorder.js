@@ -183,7 +183,7 @@ export async function checkEncoders(profile) {
 }
 
 /** Browser API. Returns a WebM Blob and its manifest, without touching the UI. */
-export async function renderConfiguration(input, { tracks = [], presets = [], sampleFile, signal, onProgress } = {}) {
+export async function renderConfiguration(input, { tracks = [], presets = [], sampleFile, signal, onProgress, presentation } = {}) {
   signal?.throwIfAborted();
   const config = normalizeConfig(input);
   const profile = config.export;
@@ -228,6 +228,10 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     engine.ctx.setTransform(profile.width / W, 0, 0, profile.height / H, 0, 0);
     engine.rhythmTrack = track;
     engine.renderLocale = "en";
+    if (presentation) {
+      engine.presentation = structuredClone(presentation);
+      manifest.presentation = presentation;
+    }
     manifest.locale = "en";
     let tick = 0;
     let resultFrames = 0;

@@ -30,6 +30,10 @@ function families(data, game) {
     if (data.simulation(config).balls.length !== physics.count) invalid();
     list.push({ id, config, experimental, n: 0, valid: 0, points: 0 });
   }
+  if (game === "infection-mobile") {
+    for (const count of [3,4,5]) add("v2-" + count, "color-infection-v2",
+      { count, gravity: 10, speed: 0.3, collisions: true });
+  }
   if (game === "infection" || game === "color-infection") {
     for (const count of [4, 8]) add("v1-" + count, "color-infection", { count, speed: 0.2, gravity: 0 }, count === 4);
   }
@@ -67,7 +71,9 @@ export function options(data, input, history = [], deferred) {
   const preferred = games.sort((a,b) => used(a) - used(b)).find(g => g !== deferred?.game);
   const decision = { requested: o.profile, suggestion, requestedGame: o.game, preferred, recent, deferred: deferred?.id };
   if (o.profile === "auto") o.profile = suggestion;
-  if (o.game === "auto") o.game = preferred;
+  if (o.game === "auto") {
+    o.game = preferred === "infection" && o.profile === "suspense" ? "infection-mobile" : preferred;
+  }
   const strata = families(data, o.game);
   if (o.count === undefined) o.count = presets[o.preset];
   if (!integer(o.count, strata.length, presets[o.preset])) invalid();
