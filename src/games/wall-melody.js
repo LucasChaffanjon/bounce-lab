@@ -125,7 +125,7 @@ export function drawBackground(e,c) {
   const m=e.wallMusic;
   if(!m)return;
   c.save();c.font='14px system-ui';c.fillStyle='#a7c0e8';c.textAlign='center';
-  c.fillText(`${m.score.name} · ${m.score.bpm} BPM`,W/2,108);
+  c.fillText(`${e.renderLocale === 'en' ? 'TEMPO' : m.score.name} · ${m.score.bpm} BPM`,W/2,108);
   c.restore();
 }
 export function draw(e,c) {
@@ -152,7 +152,7 @@ export function draw(e,c) {
     const age=clamp((e.elapsed-f.at)/.45,0,1);
     c.globalAlpha=1-age;c.strokeStyle=f.color;c.lineWidth=3;
     c.beginPath();c.arc(f.x,f.y,13+age*48,0,TAU);c.stroke();
-    c.font='bold 14px system-ui';c.textAlign='center';c.fillStyle='#fff';c.fillText(f.note,f.x,f.y-24);
+    c.font='bold 14px system-ui';c.textAlign='center';c.fillStyle='#fff';c.fillText(e.renderLocale === 'en' && !/^[A-G][#b]?\d$/.test(f.note) ? '' : f.note,f.x,f.y-24);
   }
   c.restore();
 }
@@ -163,6 +163,6 @@ export function drawOverlay(e,c) {
   c.save();c.fillStyle='#24334e';c.fillRect(48,845,W-96,7);
   c.fillStyle='#6ee8ff';c.fillRect(48,845,(W-96)*progress,7);
   c.textAlign='center';c.fillStyle='#a7c0e8';c.font='14px system-ui';
-  c.fillText(`${m.voices.length} BALLES · ${m.played} NOTES · ${m.score.bpm} BPM`,W/2,827);
+  c.fillText(`${m.voices.length} ${e.renderLocale === 'en' ? 'BALLS' : 'BALLES'} · ${m.played} NOTES · ${m.score.bpm} BPM`,W/2,827);
   c.restore();
 }

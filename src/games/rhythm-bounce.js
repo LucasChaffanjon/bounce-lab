@@ -137,7 +137,7 @@ export function drawBackground(e,c) {
   const r=e.rhythm;if(!r)return;
   c.save();c.textAlign='center';
   c.fillStyle='#afbad6';c.font='15px system-ui';
-  c.fillText(`${r.score.name} · ${r.score.bpm} BPM`,W/2,108);
+  c.fillText(`${e.renderLocale === 'en' ? 'TEMPO' : r.score.name} · ${r.score.bpm} BPM`,W/2,108);
   c.restore();
 }
 
@@ -159,7 +159,7 @@ export function draw(e,c) {
       c.lineCap='round';c.beginPath();
       c.moveTo(event.x-24,event.y+3);c.lineTo(event.x+24,event.y+3);c.stroke();
       c.fillStyle='#e6edff';c.font='12px system-ui';c.textAlign='center';
-      c.fillText(event.note,event.x,event.y+26);c.restore();
+      c.fillText(e.renderLocale === 'en' && !/^[A-G][#b]?\d$/.test(event.note) ? '' : event.note,event.x,event.y+26);c.restore();
     }
   }
   for(const effect of r.hitEffects){
@@ -179,6 +179,6 @@ export function drawOverlay(e,c) {
   c.fillStyle='#263252';c.fillRect(47,847,W-94,7);
   c.fillStyle='#70e4ff';c.fillRect(47,847,(W-94)*progress,7);
   c.fillStyle='#aab9d9';c.textAlign='center';c.font='14px system-ui';
-  c.fillText(`TEMPO ${score.bpm} BPM · ${r.voices.length} VOIX · ${score.events.length} NOTES`,W/2,830);
+  c.fillText(`TEMPO ${score.bpm} BPM · ${r.voices.length} ${e.renderLocale === 'en' ? 'VOICES' : 'VOIX'} · ${score.events.length} NOTES`,W/2,830);
   c.restore();
 }

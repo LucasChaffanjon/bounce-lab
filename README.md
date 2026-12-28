@@ -2,6 +2,72 @@
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## Production intelligente V2.7
+
+Consulter [l’audit des 18 jeux, les scores et les mesures](docs/mission-008.md). La production intelligente valide la fin de partie avant encodage. Une prévisualisation de cinq secondes ou un export Studio à durée imposée ne vaut pas validation éditoriale.
+
+### Premiers essais sous Windows
+
+Utiliser Node.js 26 et le [démarrage PowerShell en mock](#premier-rendu-depuis-n8n) ci-dessous. Si une ancienne Factory occupe 8787, arrêter cette instance avec Ctrl+C dans son terminal puis la relancer depuis ce dépôt. Le projet reste sur 127.0.0.1. Dans un deuxième terminal, exécuter depuis la racine du dépôt le [script de production](examples/intelligent-production.ps1).
+
+```powershell
+$secret = Read-Host "Jeton Factory" -AsSecureString
+$env:BOUNCE_LAB_API_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+try {
+    .\examples\intelligent-production.ps1 -Game color-infection-v2 -Preset standard
+} finally {
+    Remove-Item Env:BOUNCE_LAB_API_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+Pour la V1, préférer `-Game color-infection -Preset deep`. Le script envoie un concept, attend la recherche, vérifie la fenêtre par défaut, demande une seule vidéo, contrôle le résultat et recalcule le SHA-256 du MP4. Si la recherche échoue, il s’arrête sans lancer de rendu. La commande `npm.cmd run creative:history` affiche les derniers plans. Les MP4 et leurs manifestes sont sous `renders/factory/`.
+
+### Workflow n8n V2.7
+
+1. Dans n8n local, utiliser **Import from File** avec [bounce-lab-intelligent-production.json](workflows/bounce-lab-intelligent-production.json). Conserver les workflows 006 et 007 séparés.
+2. Sélectionner le credential **Bounce Lab Factory** de type **Header Auth** sur **Plan créatif**, **Explorer**, **Recherche**, **Créer le travail** et **État**. L’adresse Docker est `http://host.docker.internal:8787`. Conserver l’en-tête supplémentaire `X-Bounce-Concept-Id` sur la création du travail.
+3. Enregistrer en laissant le workflow inactif. Cliquer sur **Execute Workflow**. Le jeu est choisi par l’agent. Pour cibler la V2, mettre `{"mode":"production","search":true,"game":"color-infection-v2"}` dans **Plan créatif**.
+4. Le nœud **Explorer** demande 500 candidats pour la V1 et 100 pour les autres jeux. Deux boucles bornées attendent la recherche (100 consultations espacées de 2 s) puis le rendu (960 consultations espacées de 5 s). Le résumé inclut le concept, la seed **retenue**, la durée, le score, l’issue, le nombre de candidats et les temps. Aucun déclencheur programmé ni publication.
+
+### API authentifiée
+
+Toutes les requêtes utilisent le Bearer de Factory. Les POST attendent du JSON UTF-8. Le mode mock reste le défaut. Une génération de plan peut appeler le fournisseur uniquement si l’opérateur l’a activé. La recherche ne contacte aucun fournisseur.
+
+| Requête | Résultat |
+|---|---|
+| POST /creative/plan avec `{"mode":"production","search":true}` | 200, proposition non soumissible avec `requiresSearch: true`. La seed et la durée du modèle de base sont provisoires. Champ `game` facultatif |
+| POST /searches avec `{"conceptId":"UUID_DU_PLAN","preset":"standard"}` | 202, identifiant de recherche, état, compteurs `completed` et `total`. 429 si une autre recherche tourne |
+| GET /searches/:id | `running`, `completed` avec `plan` et `summary`, ou `failed` avec `error` |
+| DELETE /searches/:id | Annule une recherche active et termine ses deux workers au maximum |
+| POST /jobs | Envoyer uniquement le `plan.config` **du résultat de recherche** et le header `X-Bounce-Concept-Id` égal à `plan.conceptId`. Refus du brouillon, de toute modification et d’une seconde soumission |
+| GET /jobs/:id | Attendre `completed`, vérifier `result.verified`, `fullyDecoded`, `outcome`, `resultFrames` et `searchId` |
+
+La durée du fichier est `ceil(tickFinal / 120) + celebration`. L’arrondi à la seconde du schéma v1 ajoute moins d’une seconde de mouvement réel à la célébration. Le moteur et les positions continuent d’évoluer. L’enregistreur relève la première fin effective, compte les images de résultat encodées et compare l’issue à la pré-simulation avant la mise à disposition du fichier. Toute divergence empêche la publication locale. Le profil de production est `fullhd30`, le maximum vidéo de 90 s était déjà pris en charge par le schéma Studio v1.
+
+Options de `POST /searches` en plus de `conceptId` :
+
+| Option | Règle |
+|---|---|
+| preset, count | quick 25, standard 100 par défaut, deep 500. `count` entier positif plafonné par le preset |
+| seed | Par défaut celle du brouillon. Sinon 1 à 100 caractères alphanumériques ASCII, tiret ou soulignement |
+| vary, parameters | `vary: false` ne change que la seed. Par défaut, variations adaptées au jeu. `parameters` peut limiter les champs variables, par exemple `["speed","gravity"]` |
+| minSeconds, maxSeconds | 65 et 87 par défaut, entiers ordonnés à partir de 5 pour les essais personnalisés |
+| celebration, maxVideoSeconds | 3 et 90 par défaut. Célébration de 1 à 5 s. La somme du maximum de partie et de la célébration doit rester sous le plafond vidéo ou l’égaler |
+| maxIdle, timeoutMs | 18 s sans progression par défaut (3 à 25). Délai de calcul de 120 000 ms par défaut (1 à 180 000) |
+
+Le workflow et le script fournis exigent la fenêtre éditoriale standard. Les réglages courts servent aux essais. Les jeux sans fin sont exclus. La rotation automatique porte sur les deux Color Infection, Triangle Breaker et Hell Yeah v2. Les autres jeux avec fin peuvent être ciblés explicitement. Les plans et les titres sont en anglais, l’interface du Studio conserve sa langue.
+
+`NO_VALID_CANDIDATE` indique l’absence de partie admissible. Examiner `summary.reasons` avant de choisir une autre seed de recherche ou un budget plus élevé. `SEARCH_CANCELLED`, `SEARCH_TIMEOUT` et `SEARCH_FAILED` ne lancent aucun rendu. Les 50 dernières recherches restent interrogeables en mémoire. Les lots terminés sont consignés dans la table SQLite `selections`, les résultats et le job sont liés par `conceptId` à `plans`. Les données restent sous `renders/creative/` hors Git.
+
+### Compatibilité et tests
+
+Le contrat historique `{"mode":"test"}` garde son aperçu de 5 s. Pour préserver les clients V2.6 qui exigent 65 s exactement, `{"mode":"production"}` sans `search:true` rend un **aperçu de compatibilité** marqué `preview:true`. Il recherche en interne une conclusion réelle de Color Infection V2 entre 57 et 62 s (100 candidats, 20 s maximum). Cet aperçu ne satisfait pas le minimum de partie de 65 s et ne doit pas être publié. Utiliser le nouveau workflow pour la production. Les exports libres du Studio, de la CLI et de `/jobs` sans association restent des outils manuels sans garantie de conclusion.
+
+- `npm.cmd run test:intelligence` teste le classement, les erreurs, les workers, l’API et le workflow. Les contrôles unitaires des 18 modes font aussi partie de `npm.cmd run test:all`.
+- `npm.cmd run benchmark:search` compare 25, 100 et 500 simulations, sans rendu, avec relevés CPU et RSS dans `renders/mission-008/`.
+- `npm.cmd run test:intelligence:render` produit trois MP4 réels en mock, sous réserve de trouver des parties admissibles. Ce test utilise la base persistante et crée des médias locaux. Une absence de candidat est un échec explicite, sans vidéo de substitution.
+
 ## Bounce Lab Factory avec n8n
 
 Factory exécute sur Windows une seule production MP4 à la fois, en utilisant le même moteur et la même validation que `npm run render`. Le serveur HTTP écoute exclusivement sur `127.0.0.1:8787`. Les fichiers restent dans le projet Windows. Le conteneur n8n n’a besoin ni d’un montage de fichiers ni de FFmpeg. Utiliser un terminal dans lequel `ffmpeg` et `ffprobe` sont accessibles et où Edge ou Chromium est déjà installé.
@@ -39,7 +105,7 @@ L’en-tête `Authorization` doit contenir `Bearer`, une espace puis le jeton su
 Les états sont `queued`, `running`, `completed` et `failed`. Pendant le rendu, `progress.phase` passe par preparation, simulation, webm, mp4 et validation. Pour webm, `detail`, `completed` et `total` précisent l’étape et le nombre d’images. Certaines phases courtes peuvent se terminer entre deux consultations. En cas de succès, `result.video` et `result.manifest` sont des chemins relatifs Windows sous `renders/factory/`, accompagnés de sha256, bytes, encoder et totalMs. L’API ne sert pas les fichiers. En cas d’échec, consulter error et le diagnostic local éventuel dans le dossier .render-*.
 
 - Un rendu actif et quatre en attente en FIFO. Les 100 derniers travaux terminés restent consultables en mémoire. Un redémarrage perd la file et les états HTTP, mais conserve les résultats et l’historique créatif sur disque. Un arrêt interrompt le rendu actif et abandonne la file.
-- Corps limité à 32 Kio, 32 balles, 65 secondes, seed de 128 caractères et notes de 2 048 caractères au maximum. Délai de 15 minutes par rendu actif. Les échantillons locaux restent accessibles via la CLI. Les limites du studio restent inchangées.
+- Corps limité à 32 Kio, 32 balles, 65 secondes sans sélection et jusqu’à 90 secondes avec sélection vérifiée, seed de 128 caractères et notes de 2 048 caractères au maximum. Délai de 15 minutes par rendu actif. Les échantillons locaux restent accessibles via la CLI. Les limites du studio restent inchangées.
 - 400 pour JSON ou UTF-8 illisible, 401 pour jeton absent ou incorrect, 413 pour corps trop grand, 415 pour type refusé, 422 pour configuration ou ressource refusée, 429 pour file pleine avec Retry-After de cinq secondes. Ne pas rejouer automatiquement un POST dont le résultat est incertain, chaque acceptation crée un travail distinct.
 - Factory impose libx264 pour éviter l’incompatibilité NVENC de cette machine. La CLI garde son choix automatique. La file limite cette instance de Factory, pas les commandes CLI séparées.
 
@@ -91,7 +157,7 @@ try {
 
 1. Dans n8n local, importer [bounce-lab-creative-agent.json](workflows/bounce-lab-creative-agent.json) avec **Import from File**. Le [workflow Plinko](workflows/bounce-lab-factory.json) reste indépendant.
 2. Ouvrir les trois nœuds HTTP Request **Plan créatif**, **Créer le travail** et **État**. Dans **Generic Credential Type → Header Auth**, sélectionner le credential existant **Bounce Lab Factory**. Le JSON indique son nom, sans identifiant propre à une installation. Seul le credential contient la valeur de l’en-tête `Authorization` au format `Bearer` suivi d’une espace et du jeton. Laisser aussi en place l’en-tête dynamique `X-Bounce-Concept-Id` du deuxième POST.
-3. Enregistrer en laissant le workflow inactif. **Execute Workflow** produit une vidéo de cinq secondes. Contrôler le résumé, puis ouvrir le chemin relatif du MP4 sur Windows. Pour 65 secondes, remplacer `{"mode":"test"}` par `{"mode":"production"}` dans **Plan créatif**. Le mode choisit la durée. Seul le serveur choisit le fournisseur.
+3. Enregistrer en laissant le workflow inactif. **Execute Workflow** produit une vidéo de cinq secondes. Contrôler le résumé, puis ouvrir le chemin relatif du MP4 sur Windows. Pour l’aperçu historique de 65 secondes uniquement, remplacer `{"mode":"test"}` par `{"mode":"production"}` dans **Plan créatif**. Le mode choisit la durée. Seul le serveur choisit le fournisseur.
 4. Le workflow attend cinq secondes entre consultations, au maximum 960 fois, avec un délai global de 5 000 secondes. Il vérifie le rattachement au concept, le statut, le décodage intégral attesté par Factory, les chemins, la taille et la présence de l’empreinte. Une erreur HTTP interrompt l’exécution. Une expiration n’annule pas le job en cours. Aucun déclencheur planifié, publication ou nœud Execute Command.
 
 ### Contrat HTTP et choix créatifs
@@ -119,7 +185,7 @@ Répéter uniquement le GET jusqu’à `completed` ou `failed`. L’en-tête de 
 | config | Configuration complète du Studio v1, seule partie à transmettre dans le corps de POST /jobs |
 | tiktok.title, tiktok.description, tiktok.hashtags | Suggestions éditoriales non publiées, sans prédiction d’audience |
 
-Le module `scripts/creative/plan.mjs` combine le catalogue chargé par Vite, les exemples Plinko 5 et 65 s et deux variantes par jeu. Les 18 modes participent aux essais. Pour réduire le risque de longues scènes immobiles après élimination, les 65 s privilégient Bol magnétique, Plinko, Triangle Breaker, Rhythm Bounce et Wall Melody. Les derniers jeux sont écartés temporairement, séparément par durée. Une séquence SQLite est réservée avant chaque consultation. Une demande échouée peut laisser un numéro inutilisé. Le mock est déterministe pour un même contexte, à l’exception de l’UUID du concept.
+Le module `scripts/creative/plan.mjs` combine le catalogue chargé par Vite, les exemples Plinko et deux variantes par jeu. Les 18 modes participent aux essais courts. La production intelligente sélectionne uniquement des jeux avec une fin. La séquence SQLite est réservée avant chaque consultation. Une demande échouée peut laisser un numéro inutilisé.
 
 Chaque option associe seed, difficulté et réglages physiques. Rotation pour les anneaux et le laser, croissance pour Grow, fusion pour Merge Arena et barrières réglables pour Hell Yeah v2. Les modes scénarisés utilisent les voix des deux partitions locales identifiées comme originales, `walls-arpeggio` et `neon-piano`. Vérifier les droits avant toute diffusion. Sons synthétiques ou silence, aucun sample ni téléchargement. Les couleurs viennent des balles réellement initialisées. Le choix de couleur sert de repère éditorial. Le moteur conserve sa palette. Les textes et la difficulté sont des métadonnées, sans incrustation ni changement de règles.
 

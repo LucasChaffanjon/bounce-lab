@@ -6,7 +6,8 @@ import { root } from "./paths.mjs";
 import { createQueue, httpError, limits } from "./jobs.mjs";
 import { createProvider } from "./creative/provider.mjs";
 import { openStore } from "./creative/store.mjs";
-import { readMode, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
+import { readRequest, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
+import { createSearchService } from "./intelligence/service.mjs";
 
 export function checkToken(token) {
   if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]{32,256}={0,2}$/.test(token)
@@ -41,7 +42,7 @@ export async function catalog() {
         engine.setMode(games.find(game => game.id === c.game));
         return engine;
       },
-      validate(text) {
+      validate(text, selected = false) {
         let c;
         try {
           c = loadConfig(text);
@@ -54,7 +55,7 @@ export async function catalog() {
         if (c.audio.sample !== null || c.audio.audioMode === "sample") {
           throw httpError(422, "Échantillons locaux réservés à la CLI");
         }
-        if (c.duration > limits.seconds || c.physics.count > limits.balls ||
+        if (c.duration > (selected ? limits.productionSeconds : limits.seconds) || c.physics.count > limits.balls ||
             c.seed.length > limits.seed || c.audio.notes.length > limits.notes) {
           throw httpError(422, "Limites Factory dépassées");
         }
@@ -85,15 +86,20 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
   const data = await catalog();
   const history = store ?? await openStore().catch(() => null);
   const queue = createQueue(worker, limits.timeoutMs, history);
+  const searches = createSearchService(data, history);
   const shutdown = new AbortController();
   const pending = new Set();
-  async function plan(mode) {
+  async function plan({ mode, search, game }) {
     if (!history) throw httpError(503, "Historique créatif indisponible");
-    const options = menu(data, mode, history.context(mode));
+    const options = menu(data, mode, history.context(mode), search ? game : mode === "production" ? "color-infection-v2" : undefined);
     const decision = await provider.choose(options, history, shutdown.signal);
+    shutdown.signal.throwIfAborted();
     const result = buildPlan(data, options, decision, randomUUID());
     validatePlan(data, options, decision, result);
+    result.preview = !search;
+    result.requiresSearch = mode === "production";
     history.save(result, provider.name, data.engineVersion);
+    if (mode === "production" && !search) return searches.preview(result);
     return result;
   }
   const server = createServer({ maxHeaderSize: 8192, headersTimeout: 5000,
@@ -114,15 +120,29 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
       if (method === "GET" && url === "/games") return send(200, data.games);
       if (method === "GET" && url === "/profiles") return send(200, data.profiles);
       if (method === "POST" && url === "/creative/plan") {
-        const mode = readMode(await body(req));
+        const mode = readRequest(await body(req));
         shutdown.signal.throwIfAborted();
         const task = plan(mode);
         pending.add(task);
         try { return send(200, await task); }
         finally { pending.delete(task); }
       }
+      if (method === "POST" && url === "/searches") {
+        const text = await body(req);
+        shutdown.signal.throwIfAborted();
+        const task = searches.add(text);
+        res.setHeader("Location", "/searches/" + task.id);
+        return send(202, task);
+      }
+      if (/^\/searches\/[a-f0-9-]{36}$/.test(url)) {
+        const id = url.slice(10);
+        if (method === "DELETE") return send(200, await searches.cancel(id));
+        const task = searches.get(id);
+        if (method === "GET" && task) return send(200, task);
+      }
       if (method === "POST" && url === "/jobs") {
-        const job = queue.add(data.validate(await body(req)), req.headers["x-bounce-concept-id"]);
+        const concept = req.headers["x-bounce-concept-id"];
+        const job = queue.add(data.validate(await body(req), concept !== undefined), concept);
         res.setHeader("Location", "/jobs/" + job.id);
         return send(202, job);
       }
@@ -148,7 +168,7 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
       shutdown.abort();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();
-      await Promise.all([stopped, queue.close(), Promise.allSettled(pending)]);
+      await Promise.all([stopped, queue.close(), searches.close(), Promise.allSettled(pending)]);
       if (!store) history?.close();
     },
   };

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { gamesEN, family } from "../../src/core/outcome.js";
 import short from "../../examples/plinko-fullhd30.json" with { type: "json" };
 import long from "../../examples/plinko-65s.json" with { type: "json" };
 import { createRandom } from "../../src/core/random.js";
@@ -6,29 +7,32 @@ import { httpError, limits } from "../jobs.mjs";
 
 // A small vocabulary keeps all public copy grounded in known mechanics.
 const scenes = {
-  plinko: "la descente entre les plots", magnet: "les courbes autour du centre",
-  triangles: "les trajectoires entre les triangles", "glass-break": "les étages de verre",
-  "wall-melody": "le rythme des contacts sur les parois", "rhythm-bounce": "le tempo des plateformes",
-  cascade: "les ouvertures des anneaux", spiral: "les arcs en rotation",
-  "color-infection": "les croisements de couleurs", "color-infection-v2": "les traces rivales",
-  escape: "la brèche dans le cercle", grow: "la taille des balles au fil des rebonds",
-  hellyeah: "le parcours entre les barrières", obstacle: "les rampes en zigzag",
-  knockout: "la taille de l’arène", laser: "le balayage du laser",
-  "merge-arena": "les rencontres entre niveaux", "trail-duel": "les sillages adverses",
+  plinko: "the gaps between the pegs", magnet: "the curves around the center",
+  triangles: "the last blocks", "glass-break": "the glass platforms",
+  "wall-melody": "the beat along the walls", "rhythm-bounce": "the rhythm of the jumps",
+  cascade: "the rotating gaps", spiral: "the spiral openings",
+  "color-infection": "the color changes", "color-infection-v2": "the multicolor trails",
+  escape: "the gap in the ring", grow: "the changing ball sizes",
+  hellyeah: "the breakable barriers", obstacle: "the ramps",
+  knockout: "the shrinking arena", laser: "the sweeping laser",
+  "merge-arena": "the matching levels", "trail-duel": "the rival trails",
 };
-// Prefer continuous motion to early eliminations in long videos.
-const continuous = ["magnet", "plinko", "triangles", "rhythm-bounce", "wall-melody"];
+const production = ["color-infection-v2", "color-infection", "triangles", "hellyeah"];
 const rotating = ["cascade", "spiral", "laser", "escape"];
 const invalid = () => httpError(422, "Plan créatif invalide");
 function check(ok) { if (!ok) throw invalid(); }
 
-export function readMode(text) {
+export function readRequest(text) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw httpError(400, "JSON illisible"); }
+  if (obj?.mode === "production" && obj.search === true &&
+      Object.keys(obj).every(k => ["mode", "search", "game"].includes(k)) &&
+      (obj.game === undefined || typeof obj.game === "string" && Object.hasOwn(scenes, obj.game) &&
+        family(obj.game) !== "open")) return obj;
   if (!obj || Object.keys(obj).length !== 1 || !["test", "production"].includes(obj.mode)) {
     throw httpError(400, "Mode non autorisé — fournir uniquement mode test ou production");
   }
-  return obj.mode;
+  return obj;
 }
 
 function variant(data, mode, game, sequence, intense) {
@@ -63,11 +67,11 @@ function variant(data, mode, game, sequence, intense) {
   const balls = data.simulation(config).balls;
   check(balls.length === p.count && balls.length <= limits.balls);
   return { config, scene: scenes[id], colors: [...new Set(balls.map(ball => ball.color))],
-    difficulty: intense ? "soutenue" : "accessible" };
+    difficulty: intense ? "intense" : "light" };
 }
 
-export function menu(data, mode, { sequence, recent }) {
-  const order = mode === "test" ? Object.keys(scenes) : continuous;
+export function menu(data, mode, { sequence, recent }, gameId) {
+  const order = mode === "test" ? Object.keys(scenes) : gameId ? [gameId] : production;
   const games = order.map(id => data.games.find(g => g.id === id))
     .filter(g => g && (!g.scriptedMotion || data.tracks.length));
   check(games.length > 0);
@@ -81,9 +85,9 @@ export function menu(data, mode, { sequence, recent }) {
   return { mode, sequence, options };
 }
 
-const hooks = ["suivre", "compter", "comparer"];
-const titles = ["Échos", "Étincelles", "Fragments", "Reflets", "Pulsations", "Mirages"];
-const moods = ["en apesanteur", "de minuit", "en boucle", "électriques", "en mouvement", "de lumière"];
+const hooks = ["follow", "count", "compare"];
+const titles = ["Echoes", "Sparks", "Fragments", "Reflections", "Pulses", "Mirages"];
+const moods = ["in Orbit", "at Midnight", "in Motion", "in Neon", "in Flux", "of Light"];
 const audio = ["sine", "triangle", "off"];
 
 export function choices({ options }) {
@@ -119,7 +123,7 @@ function highlight(engine, duration) {
     }
   }
   const peak = Math.max(...counts);
-  const type = eliminations ? "éliminations" : engine.mode.scriptedMotion ? "notes" : "impacts";
+  const type = eliminations ? "eliminations" : engine.mode.scriptedMotion ? "notes" : "impacts";
   return { second: counts.indexOf(peak), events: peak, type };
 }
 
@@ -138,25 +142,20 @@ export function buildPlan(data, menu, decision, conceptId) {
   config.audio = { audioMode: sound === "off" ? "off" : "bounce", volume: sound === "off" ? 0 : 0.18,
     instrument: sound === "off" ? "sine" : sound, notes: "", musicPreset: "custom", sample: null };
   const game = config.game;
-  const engine = data.simulation(config);
-  const peak = highlight(engine, config.duration);
-  const name = title + " " + mood + " · " + engine.mode.name;
-  const visualHook = {
-    suivre: "Arriveras-tu à suivre une balle du regard ?",
-    compter: "Combien de balles repères-tu au départ ?",
-    comparer: "Quel détail change en premier ?",
+  const peak = menu.mode === "test" ? highlight(data.simulation(config), config.duration) : null;
+  const name = title + " " + mood + " · " + gamesEN[game];
+  const visualHook = family(game) === "infection" ? "Which color will take over?" : {
+    follow: "Can you follow one ball?", count: "How many balls can you spot at the start?",
+    compare: "What changes first?",
   }[hook];
-  const objective = "Attirer le regard sur " + scenes[game] + ".";
-  const opening = "Observer " + scenes[game] + " avec " + config.physics.count +
-    (config.physics.count === 1 ? " balle au départ." : " balles au départ.");
+  const objective = "Watch " + scenes[game] + ".";
   return {
     schemaVersion: 1, conceptId, name, game, seed, mode: menu.mode, objective, visualHook,
     difficulty: option.difficulty, focusColor: color, expectedHighlight: peak,
-    progression: opening + (peak.events ? " Guetter la densité des " + peak.type + " vers " + peak.second + " s." : " Suivre le mouvement."),
-    rationale: (trails ? "Les traînées soulignent les courbes." : "Réduire les traces pour privilégier les positions.") +
-      " La couleur initiale " + color + " sert de repère " + (engine.mode.scriptedMotion ? "sur la partition." : "dans l’arène."),
-    config, tiktok: { title: name, description: visualHook + " Observe " + scenes[game] + ".",
-      hashtags: ["#BounceLab", "#" + game.replaceAll("-", ""), engine.mode.scriptedMotion ? "#Rythme" : "#Physique"] },
+    progression: "Follow " + scenes[game] + " from the opening move.",
+    rationale: trails ? "Trails highlight each turn." : "Focus on the current positions.",
+    config, tiktok: { title: name, description: visualHook + " " + objective,
+      hashtags: ["#BounceLab", "#" + game.replaceAll("-", ""), config.rhythmTrack ? "#Rhythm" : "#Physics"] },
   };
 }
 

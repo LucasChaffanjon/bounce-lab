@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "factory": "node scripts/factory.mjs",
+    "test:intelligence": "node --test tests/integration/intelligence.test.mjs",
+    "test:intelligence:render": "node --test tests/integration/intelligent-render.test.mjs",
+    "benchmark:search": "node tests/intelligence-benchmark.mjs",
     "creative:init": "node scripts/creative/history.mjs --init",
     "creative:history": "node scripts/creative/history.mjs",
     "test:creative": "node --test tests/integration/creative.test.mjs",

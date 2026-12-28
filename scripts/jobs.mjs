@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { produce } from "./production.mjs";
 
 export const limits = Object.freeze({
-  waiting: 4, history: 100, bodyBytes: 32768, balls: 32, seconds: 65,
+  waiting: 4, history: 100, bodyBytes: 32768, balls: 32, seconds: 65, productionSeconds: 90,
   seed: 128, notes: 2048, timeoutMs: 15 * 60 * 1000,
 });
 
@@ -29,7 +29,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
     if (finished.length > limits.history) jobs.delete(finished.shift());
   }
 
-  async function processOne({ job, text }) {
+  async function processOne({ job, text, selection }) {
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(timeoutMs)]);
     job.status = "running";
     job.startedAt = new Date().toISOString();
@@ -37,7 +37,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
     const base = "renders/factory/" + job.id;
     try {
       const metadata = await worker({
-        text, output: base + ".mp4", cpu: true, signal,
+        text, output: base + ".mp4", cpu: true, signal, selection,
         progress: value => { job.progress = value; },
       });
       job.result = {
@@ -45,6 +45,8 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
         sha256: metadata.mp4.sha256, bytes: Number(metadata.mp4.format.size),
         encoder: metadata.encoder, totalMs: metadata.totalMs,
         fullyDecoded: metadata.mp4.fullyDecoded === true,
+        ...(selection && { outcome: metadata.outcome, resultFrames: metadata.resultFrames,
+          verified: metadata.outcomeVerified === true, searchId: selection.searchId }),
       };
       job.progress = { phase: "completed" };
       finish(job, "completed");
@@ -75,13 +77,16 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
         id: randomUUID(), status: "queued", createdAt: new Date().toISOString(),
         progress: { phase: "queued" }, error: null, result: null,
       };
+      let selection;
       if (conceptId !== undefined) {
         if (!history) throw httpError(503, "Historique indisponible");
-        config = history.attach(conceptId, config, job.id);
+        const plan = history.attach(conceptId, config, job.id);
+        config = plan.config;
+        selection = plan.selection;
         job.conceptId = conceptId;
       }
       jobs.set(job.id, job);
-      waiting.push({ job, text: JSON.stringify(config) });
+      waiting.push({ job, text: JSON.stringify(config), selection });
       const accepted = { ...job };
       pump();
       return accepted;

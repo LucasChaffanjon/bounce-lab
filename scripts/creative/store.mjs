@@ -30,6 +30,10 @@ export function createStore(file) {
         status TEXT, result TEXT, publicationId TEXT, statisticsId TEXT
       ) STRICT;
       CREATE TABLE IF NOT EXISTS sequences (mode TEXT PRIMARY KEY, next INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS selections (
+        searchId TEXT PRIMARY KEY, conceptId TEXT, createdAt TEXT, options TEXT,
+        summary TEXT, candidates TEXT
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS calls (
         id INTEGER PRIMARY KEY, day TEXT NOT NULL, model TEXT NOT NULL,
         reserved INTEGER NOT NULL CHECK(reserved>=0), input INTEGER, output INTEGER, cost INTEGER
@@ -110,15 +114,43 @@ export function createStore(file) {
       `).run(conceptId, new Date().toISOString(), mode, game, digest(config), signature,
         JSON.stringify(plan), provider, engineVersion);
     },
+    draft(id) {
+      const row = db.prepare("SELECT plan FROM plans WHERE conceptId=? AND jobId IS NULL").get(id);
+      if (!row) throw httpError(409, "Concept inconnu ou utilisé");
+      return JSON.parse(row.plan);
+    },
+    previous(game) {
+      return db.prepare("SELECT plan FROM plans WHERE game=? AND mode='production'").all(game)
+        .map(row => JSON.parse(row.plan)).filter(p => !p.requiresSearch).map(p => p.config);
+    },
+    record(searchId, plan, options, report) {
+      transaction(() => {
+        const { rows, ...summary } = report;
+        const candidates = rows.map(row => ({ ...row, configId: digest(row.config),
+          decision: row.reason ?? (row.index === report.best?.index ? "BEST_SCORE" : "NOT_SELECTED") }));
+        db.prepare("INSERT INTO selections VALUES(?,?,?,?,?,?)")
+          .run(searchId, plan.conceptId, new Date().toISOString(), JSON.stringify(options),
+            JSON.stringify(summary), JSON.stringify(candidates));
+        if (report.best) {
+          const c = plan.config;
+          const updated = db.prepare("UPDATE plans SET plan=?, configId=?, signature=? WHERE conceptId=? AND jobId IS NULL")
+            .run(JSON.stringify(plan), digest(c), digest({ game: c.game, physics: c.physics,
+              visual: c.visual, track: c.rhythmTrack }), plan.conceptId);
+          if (!updated.changes) throw httpError(409, "Concept déjà soumis");
+        }
+      });
+    },
     attach(conceptId, config, jobId) {
       return transaction(() => {
         const row = db.prepare("SELECT plan,jobId FROM plans WHERE conceptId=?").get(conceptId);
-        const original = row && JSON.parse(row.plan).config;
-        if (!row || row.jobId || !isDeepStrictEqual(original, config)) {
+        const plan = row && JSON.parse(row.plan);
+        const original = plan?.config;
+        if (!row || row.jobId || (plan.mode === "production" && !plan.selection) ||
+            !isDeepStrictEqual(original, config)) {
           throw httpError(409, "Concept inconnu, déjà utilisé ou configuration modifiée");
         }
         db.prepare("UPDATE plans SET jobId=? WHERE conceptId=?").run(jobId, conceptId);
-        return original; // keep the same key order for configSha256 in the manifest
+        return plan; // keep the same key order for configSha256 in the manifest
       });
     },
     finish(job) {

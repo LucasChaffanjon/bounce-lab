@@ -8,6 +8,7 @@ import {
 } from "mediabunny";
 
 import { Engine } from "./engine.js";
+import { outcome } from "./outcome.js";
 import { games, normalizeConfig, settingsFrom, resolveTrack, validatePreset, createManifest,
   matchesSample, sampleReference, profiles } from "./config.js";
 import { parseNotes } from "./audio.js";
@@ -226,6 +227,10 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     });
     engine.ctx.setTransform(profile.width / W, 0, 0, profile.height / H, 0, 0);
     engine.rhythmTrack = track;
+    engine.renderLocale = "en";
+    manifest.locale = "en";
+    let tick = 0;
+    let resultFrames = 0;
     engine.setMode(games.find(game => game.id === config.game));
     const target = new BufferTarget();
 
@@ -265,12 +270,19 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     for (let i = 0; i < frames; i++) {
       signal?.throwIfAborted();
       await video.add(i / profile.fps, 1 / profile.fps);
-      for (let j = 0; j < SIM_FPS / profile.fps; j++) engine.update(1 / SIM_FPS);
+      if (engine.videoOutcome) resultFrames++;
+      for (let j = 0; j < SIM_FPS / profile.fps; j++) {
+        engine.update(1 / SIM_FPS);
+        tick++;
+        engine.videoOutcome ??= outcome(engine, tick);
+      }
       engine.render();
       report("Vidéo", i + 1);
       if (i % 15 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
     video.close();
+    manifest.outcome = engine.videoOutcome;
+    manifest.resultFrames = resultFrames;
     report("Audio", frames);
 
     // Les sons sont reconstruits à partir

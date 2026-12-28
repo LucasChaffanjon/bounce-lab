@@ -1,4 +1,5 @@
 import { createRandom, resolveSeed } from "./random.js";
+import { drawEnglishHud } from "./outcome.js";
 import { W, H, TAU, color, glow, bgGrid } from "./utils.js";
 
 export class Engine {
@@ -64,6 +65,7 @@ export class Engine {
   }
 
   reset(seed = this.seed) {
+    this.videoOutcome = null;
     this.initRandom(seed);
     this.elapsed = 0;
     this.acc = 0;
@@ -387,7 +389,17 @@ export class Engine {
 
     this.mode?.drawOverlay?.(this, c);
 
-    // Informations générales
+    if (this.renderLocale === "en") drawEnglishHud(this, c);
+    else this.drawStudioHud(c);
+
+    this.afterRender?.();
+    if (this.pendingAudioEvents.length) {
+      const events = this.pendingAudioEvents.splice(0);
+      for (const event of events) this.eventHandler?.(event);
+    }
+  }
+
+  drawStudioHud(c) {
     c.save();
 
     c.fillStyle = "rgba(255,255,255,.85)";
@@ -419,23 +431,5 @@ export class Engine {
     }
 
     c.restore();
-
-    // ========================================
-    // SYNCHRONISATION AUDIO / VIDÉO
-    // ========================================
-
-    // 1. Le Canvas vient d'être dessiné.
-    // 2. L'enregistreur peut capturer cette image.
-    this.afterRender?.();
-
-    // 3. Les sons de cette image sont déclenchés.
-    // Plusieurs impacts simultanés restent groupés.
-    if (this.pendingAudioEvents.length) {
-      const events = this.pendingAudioEvents.splice(0);
-
-      for (const event of events) {
-        this.eventHandler?.(event);
-      }
-    }
   }
 }

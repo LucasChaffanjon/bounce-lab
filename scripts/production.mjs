@@ -5,6 +5,15 @@ import path from "node:path";
 import { run, toolsInfo, convert, validateMP4 } from "./media.mjs";
 import { assertJob, prepareOutput } from "./paths.mjs";
 import { renderWebm } from "./browser.mjs";
+import { isDeepStrictEqual } from "node:util";
+
+export function verifyOutcome(metadata, selection) {
+  if (!selection?.end || metadata.locale !== "en" || !isDeepStrictEqual(metadata.outcome, selection.end) ||
+      metadata.resultFrames !== metadata.config.duration * 30 - Math.ceil(selection.end.tick / 4) ||
+      metadata.resultFrames < selection.celebration * 30) {
+    throw Object.assign(Error("RENDER_OUTCOME_MISMATCH"), { exitCode: 4 });
+  }
+}
 
 async function fingerprint(file, signal) {
   const hash = createHash("sha256");
@@ -20,7 +29,7 @@ async function gitInfo(signal) {
   } catch { return null; }
 }
 
-export async function produce({ text, output: name, sample, signal, cpu = false, keepWebm = false,
+export async function produce({ text, output: name, sample, signal, selection, cpu = false, keepWebm = false,
   log = () => {}, progress = () => {} }) {
   let stage = 2;
   let paths;
@@ -43,6 +52,7 @@ export async function produce({ text, output: name, sample, signal, cpu = false,
       browser: rendered.browser, renderMs: rendered.renderMs,
       webm: { bytes: rendered.bytes, sha256: await fingerprint(webm, signal) },
     });
+    if (selection) verifyOutcome(metadata, selection);
     progress({ phase: "mp4" });
     const conversionStart = performance.now();
     const result = await convert(webm, job, metadata.config, {
@@ -57,6 +67,11 @@ export async function produce({ text, output: name, sample, signal, cpu = false,
     log("Validation FFprobe et décodage intégral H.264 + AAC");
     const validationStart = performance.now();
     metadata.mp4 = await validateMP4(result.path, metadata.config, signal);
+    if (selection) {
+      verifyOutcome(metadata, selection);
+      metadata.selection = selection;
+      metadata.outcomeVerified = true;
+    }
     metadata.mp4.sha256 = await fingerprint(result.path, signal);
     metadata.mp4.file = name;
     metadata.validationMs = performance.now() - validationStart;
