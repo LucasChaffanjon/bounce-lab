@@ -1,0 +1,430 @@
+{
+  "name": "Bounce Lab — Agent créatif local",
+  "nodes": [
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76200",
+      "name": "Démarrage manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76201",
+      "name": "Plan créatif",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -430,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/creative/plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"mode\":\"test\"}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76202",
+      "name": "Plan valide",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd363ec5-b77b-4228-92d4-c591ee4e2752",
+              "leftValue": "={{ $json.schemaVersion === 1 && !!$json.conceptId && !!$json.tiktok?.title && !!$json.name && !!$json.game && $json.config?.game === $json.game && $json.config.seed === $json.seed && $json.config.export?.profile === \"fullhd30\" && (($json.mode === \"test\" && $json.config.duration === 5) || ($json.mode === \"production\" && $json.config.duration === 65)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76203",
+      "name": "Créer le travail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        40,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.config) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Bounce-Concept-Id",
+              "value": "={{ $json.conceptId }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76204",
+      "name": "Attendre",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        280,
+        -120
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76205",
+      "name": "État",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        -120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=http://host.docker.internal:8787/jobs/{{ $('Créer le travail').first().json.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76206",
+      "name": "Continuer",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd363ec5-b77b-4228-92d4-c591ee4e2756",
+              "leftValue": "={{ [\"queued\",\"running\"].includes($json.status) && $runIndex < 959 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76207",
+      "name": "MP4 validé",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        950,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cd363ec5-b77b-4228-92d4-c591ee4e2757",
+              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $('Plan créatif').first().json.conceptId && $json.result?.fullyDecoded === true && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.manifest === \"renders/factory/\" + $json.id + \".manifest.json\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76208",
+      "name": "Résumé",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1190,
+        -120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c0",
+              "name": "concept",
+              "value": "={{ $('Plan créatif').first().json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c1",
+              "name": "jeu",
+              "value": "={{ $('Plan créatif').first().json.game }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c2",
+              "name": "seed",
+              "value": "={{ $('Plan créatif').first().json.seed }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c3",
+              "name": "duree",
+              "value": "={{ $('Plan créatif').first().json.config.duration }}",
+              "type": "number"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c4",
+              "name": "video",
+              "value": "={{ $json.result.video }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c5",
+              "name": "titre",
+              "value": "={{ $('Plan créatif').first().json.tiktok.title }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c6",
+              "name": "description",
+              "value": "={{ $('Plan créatif').first().json.tiktok.description }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c7",
+              "name": "hashtags",
+              "value": "={{ $('Plan créatif').first().json.tiktok.hashtags }}",
+              "type": "array"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c8",
+              "name": "conceptId",
+              "value": "={{ $('Plan créatif').first().json.conceptId }}",
+              "type": "string"
+            },
+            {
+              "id": "bee13479-a2d5-4923-bb75-e459ac5529c9",
+              "name": "jobId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3097c41-52cf-4efb-96fe-26cf5eb76209",
+      "name": "Interrompre",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        500,
+        240
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "={{ $json.error || \"Plan ou MP4 invalide, ou limite de 960 consultations atteinte\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Plan créatif",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan créatif": {
+      "main": [
+        [
+          {
+            "node": "Plan valide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan valide": {
+      "main": [
+        [
+          {
+            "node": "Créer le travail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer le travail": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre": {
+      "main": [
+        [
+          {
+            "node": "État",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "État": {
+      "main": [
+        [
+          {
+            "node": "Continuer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continuer": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MP4 validé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MP4 validé": {
+      "main": [
+        [
+          {
+            "node": "Résumé",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 5000
+  },
+  "pinData": {}
+}

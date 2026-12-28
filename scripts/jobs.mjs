@@ -10,7 +10,7 @@ export function httpError(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-export function createQueue(worker = produce, timeoutMs = limits.timeoutMs) {
+export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, history) {
   const jobs = new Map();
   const waiting = [];
   const finished = [];
@@ -21,6 +21,10 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs) {
     job.status = state;
     job.error = error;
     job.finishedAt = new Date().toISOString();
+    if (job.conceptId) {
+      try { history.finish(job); }
+      catch { console.warn("Historique créatif indisponible pour le travail " + job.id); }
+    }
     finished.push(job.id);
     if (finished.length > limits.history) jobs.delete(finished.shift());
   }
@@ -40,6 +44,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs) {
         video: base + ".mp4", manifest: base + ".manifest.json",
         sha256: metadata.mp4.sha256, bytes: Number(metadata.mp4.format.size),
         encoder: metadata.encoder, totalMs: metadata.totalMs,
+        fullyDecoded: metadata.mp4.fullyDecoded === true,
       };
       job.progress = { phase: "completed" };
       finish(job, "completed");
@@ -63,13 +68,18 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs) {
   }
 
   return {
-    add(config) {
+    add(config, conceptId) {
       if (shutdown.signal.aborted) throw httpError(503, "Arrêt en cours");
       if (waiting.length >= limits.waiting) throw httpError(429, "File pleine");
       const job = {
         id: randomUUID(), status: "queued", createdAt: new Date().toISOString(),
         progress: { phase: "queued" }, error: null, result: null,
       };
+      if (conceptId !== undefined) {
+        if (!history) throw httpError(503, "Historique indisponible");
+        config = history.attach(conceptId, config, job.id);
+        job.conceptId = conceptId;
+      }
       jobs.set(job.id, job);
       waiting.push({ job, text: JSON.stringify(config) });
       const accepted = { ...job };

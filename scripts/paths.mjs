@@ -24,9 +24,9 @@ export async function localInput(name, suffix) {
 }
 
 // Validate components on all platforms, including Windows device names and streams.
-export function outputParts(name) {
+function checkedParts(name) {
   const parts = (name ?? "").replaceAll("\\", "/").split("/");
-  if (parts[0] !== "renders" || parts.length < 2 || !/^.+\.mp4$/i.test(parts.at(-1)) ||
+  if (parts[0] !== "renders" ||
       parts.some(p => !/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]*$/u.test(p) || /[ .]$/.test(p) ||
         /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p))) {
     throw Error("Sortie attendue sous renders/ avec extension .mp4 et sans traversée");
@@ -34,9 +34,16 @@ export function outputParts(name) {
   return parts;
 }
 
-export async function prepareOutput(name) {
-  const parts = outputParts(name);
-  const filename = parts.pop();
+export function outputParts(name) {
+  const parts = checkedParts(name);
+  if (parts.length < 2 || !/^.+\.mp4$/i.test(parts.at(-1))) {
+    throw Error("Sortie attendue sous renders/ avec extension .mp4 et sans traversée");
+  }
+  return parts;
+}
+
+export async function outputDirectory(name) {
+  const parts = checkedParts(name);
   let dir = await realpath(root);
   for (const part of parts) {
     dir = path.join(dir, part);
@@ -47,6 +54,13 @@ export async function prepareOutput(name) {
       throw Error("Répertoire de sortie indirect interdit — " + dir);
     }
   }
+  return dir;
+}
+
+export async function prepareOutput(name) {
+  const parts = outputParts(name);
+  const filename = parts.pop();
+  const dir = await outputDirectory(parts.join("/"));
   const output = path.join(dir, filename);
   const report = output.slice(0, -4) + ".manifest.json";
   for (const file of [output, report]) {

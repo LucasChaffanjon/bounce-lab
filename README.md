@@ -32,12 +32,13 @@ L’en-tête `Authorization` doit contenir `Bearer`, une espace puis le jeton su
 | GET /health | 200 avec status ok, témoin de disponibilité du service HTTP |
 | GET /games | 200, tableau des 18 jeux avec identifiant, nom et caractéristiques |
 | GET /profiles | 200, tableau des quatre blocs export compatibles |
+| POST /creative/plan | 200, CreativePlan v1 pour test ou production, sans lancer de rendu |
 | POST /jobs | 202, travail avec id UUID, status queued et en-tête Location |
 | GET /jobs/:id | 200, état, dates, progression, error et result. 404 si absent ou expiré |
 
 Les états sont `queued`, `running`, `completed` et `failed`. Pendant le rendu, `progress.phase` passe par preparation, simulation, webm, mp4 et validation. Pour webm, `detail`, `completed` et `total` précisent l’étape et le nombre d’images. Certaines phases courtes peuvent se terminer entre deux consultations. En cas de succès, `result.video` et `result.manifest` sont des chemins relatifs Windows sous `renders/factory/`, accompagnés de sha256, bytes, encoder et totalMs. L’API ne sert pas les fichiers. En cas d’échec, consulter error et le diagnostic local éventuel dans le dossier .render-*.
 
-- Un rendu actif et quatre en attente en FIFO. Les 100 derniers travaux terminés restent consultables en mémoire. Un redémarrage perd la file et l’historique, mais conserve les résultats sur disque. Un arrêt interrompt le rendu actif et abandonne la file.
+- Un rendu actif et quatre en attente en FIFO. Les 100 derniers travaux terminés restent consultables en mémoire. Un redémarrage perd la file et les états HTTP, mais conserve les résultats et l’historique créatif sur disque. Un arrêt interrompt le rendu actif et abandonne la file.
 - Corps limité à 32 Kio, 32 balles, 65 secondes, seed de 128 caractères et notes de 2 048 caractères au maximum. Délai de 15 minutes par rendu actif. Les échantillons locaux restent accessibles via la CLI. Les limites du studio restent inchangées.
 - 400 pour JSON ou UTF-8 illisible, 401 pour jeton absent ou incorrect, 413 pour corps trop grand, 415 pour type refusé, 422 pour configuration ou ressource refusée, 429 pour file pleine avec Retry-After de cinq secondes. Ne pas rejouer automatiquement un POST dont le résultat est incertain, chaque acceptation crée un travail distinct.
 - Factory impose libx264 pour éviter l’incompatibilité NVENC de cette machine. La CLI garde son choix automatique. La file limite cette instance de Factory, pas les commandes CLI séparées.
@@ -69,6 +70,108 @@ try {
 Références utiles pour [le réseau Docker Desktop](https://docs.docker.com/desktop/features/networking/networking-how-tos/), [les credentials HTTP n8n](https://docs.n8n.io/integrations/builtin/credentials/httprequest/) et [l’import des workflows](https://docs.n8n.io/workflows/export-import/).
 
 Lancer `npm run test:factory` pour les contrôles HTTP, la file et un vrai rendu de cinq secondes sur un port loopback éphémère. Ces tests génèrent leur propre jeton temporaire, sans modifier l’instance n8n.
+
+## Agent créatif V2.6
+
+### Premier rendu depuis n8n
+
+Utiliser Node.js 26 (testé avec 26.15.1, SQLite intégré), les dépendances du verrou npm, FFmpeg, FFprobe et le navigateur déjà utilisés pour Factory. Après mise à jour des dépendances avec `npm.cmd ci`, arrêter l’ancienne instance de Factory dans son terminal avec Ctrl+C. Depuis la racine du dépôt, effectuer un premier essai sans clé OpenAI.
+
+```powershell
+$env:BOUNCE_AI_PROVIDER = 'mock'
+$secret = Read-Host "Jeton du credential Bounce Lab Factory" -AsSecureString
+$env:BOUNCE_LAB_API_TOKEN = [System.Net.NetworkCredential]::new('', $secret).Password
+$secret.Dispose()
+try {
+    npm.cmd run factory
+} finally {
+    Remove-Item Env:BOUNCE_LAB_API_TOKEN,Env:BOUNCE_AI_PROVIDER -ErrorAction SilentlyContinue
+}
+```
+
+1. Dans n8n local, importer [bounce-lab-creative-agent.json](workflows/bounce-lab-creative-agent.json) avec **Import from File**. Le [workflow Plinko](workflows/bounce-lab-factory.json) reste indépendant.
+2. Ouvrir les trois nœuds HTTP Request **Plan créatif**, **Créer le travail** et **État**. Dans **Generic Credential Type → Header Auth**, sélectionner le credential existant **Bounce Lab Factory**. Le JSON indique son nom, sans identifiant propre à une installation. Seul le credential contient la valeur de l’en-tête `Authorization` au format `Bearer` suivi d’une espace et du jeton. Laisser aussi en place l’en-tête dynamique `X-Bounce-Concept-Id` du deuxième POST.
+3. Enregistrer en laissant le workflow inactif. **Execute Workflow** produit une vidéo de cinq secondes. Contrôler le résumé, puis ouvrir le chemin relatif du MP4 sur Windows. Pour 65 secondes, remplacer `{"mode":"test"}` par `{"mode":"production"}` dans **Plan créatif**. Le mode choisit la durée. Seul le serveur choisit le fournisseur.
+4. Le workflow attend cinq secondes entre consultations, au maximum 960 fois, avec un délai global de 5 000 secondes. Il vérifie le rattachement au concept, le statut, le décodage intégral attesté par Factory, les chemins, la taille et la présence de l’empreinte. Une erreur HTTP interrompt l’exécution. Une expiration n’annule pas le job en cours. Aucun déclencheur planifié, publication ou nœud Execute Command.
+
+### Contrat HTTP et choix créatifs
+
+`POST /creative/plan` exige le même Bearer que `POST /jobs`. Envoyer exactement un champ `mode` en JSON UTF-8. Réponse 200 avec un **CreativePlan v1** directement dans le corps. Aucune vidéo n’est lancée par cette requête. Dans un deuxième terminal, après avoir défini le jeton comme dans le test PowerShell Factory, on peut reproduire les étapes HTTP suivantes. Ne pas relancer le POST de rendu si le résultat est incertain.
+
+```powershell
+$base = 'http://127.0.0.1:8787'
+$headers = @{ Authorization = "Bearer $env:BOUNCE_LAB_API_TOKEN" }
+$plan = Invoke-RestMethod "$base/creative/plan" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"mode":"test"}'
+$plan | ConvertTo-Json -Depth 10
+$headers['X-Bounce-Concept-Id'] = $plan.conceptId
+$body = [Text.Encoding]::UTF8.GetBytes(($plan.config | ConvertTo-Json -Depth 10 -Compress))
+$job = Invoke-RestMethod "$base/jobs" -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+Invoke-RestMethod "$base/jobs/$($job.id)" -Headers $headers
+```
+
+Répéter uniquement le GET jusqu’à `completed` ou `failed`. L’en-tête de concept rend l’association unique et exige la configuration intacte. Sans cet en-tête, le contrat historique de `POST /jobs` demeure disponible sans rattachement.
+
+| Champs de CreativePlan | Signification |
+|---|---|
+| schemaVersion, conceptId, name, game, seed, mode | Version 1, UUID attribué localement, nom, jeu et seed identiques à la configuration, format demandé |
+| objective, visualHook, progression, rationale | Intention, question d’ouverture, déroulement et explication des réglages |
+| difficulty, focusColor, expectedHighlight | Difficulté indicative, couleur initiale existante, seconde à partir de zéro, type et nombre d’événements simulés |
+| config | Configuration complète du Studio v1, seule partie à transmettre dans le corps de POST /jobs |
+| tiktok.title, tiktok.description, tiktok.hashtags | Suggestions éditoriales non publiées, sans prédiction d’audience |
+
+Le module `scripts/creative/plan.mjs` combine le catalogue chargé par Vite, les exemples Plinko 5 et 65 s et deux variantes par jeu. Les 18 modes participent aux essais. Pour réduire le risque de longues scènes immobiles après élimination, les 65 s privilégient Bol magnétique, Plinko, Triangle Breaker, Rhythm Bounce et Wall Melody. Les derniers jeux sont écartés temporairement, séparément par durée. Une séquence SQLite est réservée avant chaque consultation. Une demande échouée peut laisser un numéro inutilisé. Le mock est déterministe pour un même contexte, à l’exception de l’UUID du concept.
+
+Chaque option associe seed, difficulté et réglages physiques. Rotation pour les anneaux et le laser, croissance pour Grow, fusion pour Merge Arena et barrières réglables pour Hell Yeah v2. Les modes scénarisés utilisent les voix des deux partitions locales identifiées comme originales, `walls-arpeggio` et `neon-piano`. Vérifier les droits avant toute diffusion. Sons synthétiques ou silence, aucun sample ni téléchargement. Les couleurs viennent des balles réellement initialisées. Le choix de couleur sert de repère éditorial. Le moteur conserve sa palette. Les textes et la difficulté sont des métadonnées, sans incrustation ni changement de règles.
+
+Le fournisseur choisit dans ce vocabulaire fermé. Le serveur vérifie les valeurs, la couleur de la variante, le plan complet et les règles Factory. Il simule à 120 Hz et repère la seconde la plus dense en impacts, notes ou éliminations pour Knockout. Cette indication ne garantit ni résultat précis sur une autre plateforme ni qualité esthétique. Les deux modes utilisent le profil WebM intermédiaire `fullhd30`, puis le MP4 H.264/AAC de Factory à 1 080 × 1 920 et 30 images/s.
+
+### Historique et diagnostic
+
+`npm.cmd run creative:history` affiche les compteurs UTC du mois et les dix derniers plans de `renders/creative/factory.sqlite`. Cette base locale hors Git conserve les plans, l’empreinte SHA-256 de la configuration, une signature sans seed, le fournisseur, la version moteur, le job, son résultat et les champs réservés `publicationId` et `statisticsId`. Les fichiers sont dans `renders/factory/<jobId>.mp4` et `renders/factory/<jobId>.manifest.json`. Sauvegarder la base hors Git, Factory arrêtée. Ne pas purger tout `renders/` avec les vidéos. Un arrêt brutal peut laisser une association sans statut final. Vérifier les fichiers par jobId avant de demander un autre plan.
+
+- 400 indique un JSON illisible ou un mode interdit. 401 indique un Bearer incorrect. 409 indique un concept inconnu, modifié ou déjà soumis. 413 indique un corps ou une entrée IA trop volumineux. 415 exige le type JSON.
+- 422 indique un plan, une configuration ou une ressource invalide, ou un refus du modèle. 429 correspond à une file pleine pour les jobs ou à une limite d’utilisation pour les plans. Consulter l’historique avant de réessayer.
+- 502 indique un fournisseur indisponible ou une réponse incomplète. Vérifier l’accès au modèle et sa compatibilité Structured Outputs. 503 peut signaler une clé, une base ou un compteur indisponible. 504 indique un timeout. Restaurer une base endommagée depuis une sauvegarde fiable. Ne pas supprimer le compteur pour débloquer les appels.
+- En cas de port occupé, vérifier le terminal de Factory. Un GET /health réussi sur l’ancien service ne confirme pas la disponibilité de la nouvelle route. Dans Docker, utiliser `http://host.docker.internal:8787` et conserver l’écoute Windows sur 127.0.0.1.
+
+### Activation facultative d’OpenAI et budget
+
+Le mock est le défaut, même en présence d’une clé. Le SDK officiel utilise la [Responses API](https://developers.openai.com/api/docs/quickstart) et les [sorties structurées strictes](https://developers.openai.com/api/docs/guides/structured-outputs), sans outils, avec `store: false`. Aucun texte libre de l’appelant ou du modèle ne devient une commande, une URL, une légende ou un chemin. Le fournisseur reçoit les options du menu local. L’activation entraîne des appels potentiellement facturés pour **chaque** demande authentifiée, y compris en mode test.
+
+Avant la première activation seulement, exécuter `npm.cmd run creative:init` pour créer le compteur payant local. Cette opération hors ligne refuse de réinitialiser un compteur existant. Vérifier les [modèles disponibles](https://developers.openai.com/api/docs/models), les [tarifs GPT‑6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) et le budget côté fournisseur. Dans un terminal dédié, après avoir défini le jeton Factory, utiliser uniquement si l’on veut autoriser la facturation.
+
+```powershell
+$env:BOUNCE_AI_PROVIDER = 'openai'
+$key = Read-Host "Clé OpenAI" -AsSecureString
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
+$key.Dispose()
+try {
+    npm.cmd run factory
+} finally {
+    Remove-Item Env:OPENAI_API_KEY,Env:BOUNCE_AI_PROVIDER,Env:BOUNCE_LAB_API_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+| Variable | Défaut et unité |
+|---|---|
+| BOUNCE_AI_PROVIDER | mock ou openai, au démarrage uniquement |
+| OPENAI_API_KEY | absente, requise pour OpenAI uniquement |
+| BOUNCE_AI_MODEL | gpt-6-luna |
+| BOUNCE_AI_DAILY / BOUNCE_AI_MONTHLY | 10 / 300 tentatives, calendrier UTC |
+| BOUNCE_AI_BUDGET_USD | 5 USD par mois pour cet agent, 0 bloque les appels |
+| BOUNCE_AI_INPUT_BYTES | 24 576 octets pour la requête sérialisée avec schéma, maximum 32 768 |
+| BOUNCE_AI_OUTPUT_TOKENS | 1 024, maximum 4 096 |
+| BOUNCE_AI_TIMEOUT_MS | 30 000 par tentative, maximum 90 000 |
+| BOUNCE_AI_RETRIES | 1 tentative supplémentaire sur erreur transitoire, de 0 à 2 |
+| BOUNCE_AI_INPUT_USD / BOUNCE_AI_OUTPUT_USD | 0.10 / 0.50 USD par million de tokens pour Luna, les deux tarifs sont obligatoires pour tout autre modèle |
+
+Chaque tentative réserve un appel et un montant avant le réseau dans une transaction SQLite exclusive en écriture. Les reprises du SDK sont désactivées. Réservation indicative sur la limite d’octets plus 1 024 tokens de marge et la sortie maximale. Les tokens d’entrée et sortie déclarés ajustent ensuite l’estimation. En l’absence d’usage exploitable, la réservation reste décomptée jusqu’à la fin du mois UTC. Un compteur absent, incohérent ou illisible bloque les appels. Ne pas partager plusieurs copies de la base pour un même budget.
+
+Au tarif standard indiqué, 5 000 tokens d’entrée et 500 de sortie coûtent environ 0,00075 USD, soit 0,225 USD pour 300 tentatives de ce type. Ce calcul illustratif ignore remises de cache, suppléments et variations tarifaires. **L’estimation locale ne garantit pas la facture du fournisseur.** Contrôler également la consommation du projet OpenAI.
+
+### Vérifications de l’agent
+
+`npm.cmd run test:creative` vérifie le plan, les variantes, les quotas, le SDK avec transport simulé, l’API et le graphe n8n. `npm.cmd run test:creative:render` produit réellement deux MP4 locaux en mock (5 et 65 s), ajoute deux plans à l’historique et vérifie FFprobe, le décodage intégral, les empreintes et le manifeste. Les tests ne sélectionnent jamais OpenAI depuis l’environnement. Un contrôle statique du workflow ne valide pas les credentials ni son exécution dans n8n.
 
 ## Production MP4 locale V2.4
 

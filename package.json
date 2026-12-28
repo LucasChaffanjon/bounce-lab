@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "factory": "node scripts/factory.mjs",
+    "creative:init": "node scripts/creative/history.mjs --init",
+    "creative:history": "node scripts/creative/history.mjs",
+    "test:creative": "node --test tests/integration/creative.test.mjs",
+    "test:creative:render": "node --test tests/integration/creative-render.test.mjs",
     "test:factory": "node --test tests/integration/factory.test.mjs",
     "render": "node scripts/render.mjs",
     "test:production": "node --test tests/integration/production.test.mjs",
@@ -21,6 +25,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "mediabunny": "^1.66.0"
+    "mediabunny": "^1.66.0",
+    "openai": "^7.82.1"
   }
 }

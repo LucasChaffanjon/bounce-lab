@@ -1,9 +1,12 @@
 import { createServer } from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer as createVite } from "vite";
 import { root } from "./paths.mjs";
 import { createQueue, httpError, limits } from "./jobs.mjs";
+import { createProvider } from "./creative/provider.mjs";
+import { openStore } from "./creative/store.mjs";
+import { readMode, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
 
 export function checkToken(token) {
   if (typeof token !== "string" || !/^[A-Za-z0-9._~+/-]{32,256}={0,2}$/.test(token)
@@ -12,13 +15,14 @@ export function checkToken(token) {
   }
 }
 
-async function catalog() {
+export async function catalog() {
   // Resolve the same Vite glob as the studio once, without opening a listening port.
   const vite = await createVite({ root, configFile: false, envFile: false, logLevel: "error",
     server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
   try {
-    const { games, profiles, loadConfig, resolveTrack, validatePreset } =
+    const { games, profiles, loadConfig, resolveTrack, validatePreset, settingsFrom, engineVersion } =
       await vite.ssrLoadModule("/src/core/config.js");
+    const { Engine } = await vite.ssrLoadModule("/src/core/engine.js");
     const library = async name => JSON.parse(await readFile(new URL("../public/" + name, import.meta.url), "utf8"));
     const tracks = await library("rhythm-tracks.json");
     const presets = await library("musics.json");
@@ -26,6 +30,17 @@ async function catalog() {
       games: games.map(({ id, name, category, description, competitive, scriptedMotion }) =>
         ({ id, name, category, description, competitive: !!competitive, scriptedMotion: !!scriptedMotion })),
       profiles,
+      engineVersion,
+      // Only the two original local scores are available to the planner.
+      tracks: tracks.filter(t => ["walls-arpeggio", "neon-piano"].includes(t.id) && t.loop)
+        .map(t => ({ id: t.id, voices: new Set(t.events.map(e => e.voice ?? 0)).size })),
+      simulation(c) {
+        const engine = new Engine({ getContext: () => null }, { ...settingsFrom(c), seed: c.seed });
+        engine.render = () => {};
+        engine.rhythmTrack = resolveTrack(c, tracks);
+        engine.setMode(games.find(game => game.id === c.game));
+        return engine;
+      },
       validate(text) {
         let c;
         try {
@@ -64,11 +79,23 @@ async function body(req) {
   catch { throw httpError(400, "UTF-8 invalide"); }
 }
 
-export async function startFactory({ token, port = 8787, worker } = {}) {
+export async function startFactory({ token, port = 8787, worker, provider = createProvider(), store } = {}) {
   checkToken(token);
   const expected = Buffer.from("Bearer " + token);
   const data = await catalog();
-  const queue = createQueue(worker);
+  const history = store ?? await openStore().catch(() => null);
+  const queue = createQueue(worker, limits.timeoutMs, history);
+  const shutdown = new AbortController();
+  const pending = new Set();
+  async function plan(mode) {
+    if (!history) throw httpError(503, "Historique créatif indisponible");
+    const options = menu(data, mode, history.context(mode));
+    const decision = await provider.choose(options, history, shutdown.signal);
+    const result = buildPlan(data, options, decision, randomUUID());
+    validatePlan(data, options, decision, result);
+    history.save(result, provider.name, data.engineVersion);
+    return result;
+  }
   const server = createServer({ maxHeaderSize: 8192, headersTimeout: 5000,
     requestTimeout: 15000, connectionsCheckingInterval: 1000 }, async (req, res) => {
     const send = (status, payload) => {
@@ -86,8 +113,16 @@ export async function startFactory({ token, port = 8787, worker } = {}) {
       }
       if (method === "GET" && url === "/games") return send(200, data.games);
       if (method === "GET" && url === "/profiles") return send(200, data.profiles);
+      if (method === "POST" && url === "/creative/plan") {
+        const mode = readMode(await body(req));
+        shutdown.signal.throwIfAborted();
+        const task = plan(mode);
+        pending.add(task);
+        try { return send(200, await task); }
+        finally { pending.delete(task); }
+      }
       if (method === "POST" && url === "/jobs") {
-        const job = queue.add(data.validate(await body(req)));
+        const job = queue.add(data.validate(await body(req)), req.headers["x-bounce-concept-id"]);
         res.setHeader("Location", "/jobs/" + job.id);
         return send(202, job);
       }
@@ -98,7 +133,7 @@ export async function startFactory({ token, port = 8787, worker } = {}) {
       throw httpError(404, "Route ou travail inconnu");
     } catch (err) {
       if (!req.complete) res.setHeader("Connection", "close");
-      if (err.status === 429) res.setHeader("Retry-After", "5");
+      if (err.status === 429 && req.url === "/jobs") res.setHeader("Retry-After", "5");
       send(err.status ?? 500, { error: err.status ? err.message : "Erreur interne" });
     }
   });
@@ -106,13 +141,15 @@ export async function startFactory({ token, port = 8787, worker } = {}) {
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", resolve);
-  });
+  }).catch(error => { if (!store) history?.close(); throw error; });
   return {
     port: server.address().port,
     async close() {
+      shutdown.abort();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();
-      await Promise.all([stopped, queue.close()]);
+      await Promise.all([stopped, queue.close(), Promise.allSettled(pending)]);
+      if (!store) history?.close();
     },
   };
 }
