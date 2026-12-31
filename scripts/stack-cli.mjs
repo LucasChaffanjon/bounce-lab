@@ -1,4 +1,3 @@
-import {fork} from "node:child_process";
 import {createServer,connect} from "node:net";
 import {createHash} from "node:crypto";
 import {emitKeypressEvents} from "node:readline";
@@ -6,7 +5,7 @@ import {createInterface} from "node:readline/promises";
 import {credentials,home} from "./credentials.mjs";
 import {startStack,inspect,display,factoryStatus,LocalError,record} from "./stack.mjs";
 import {checkToken} from "./factory-api.mjs";
-import {configuredProvider} from "./factory.mjs";
+import {forkDetached,journal,launchService,observeChild,watchLifecycle} from "./stack-service.mjs";
 
 const action=process.argv[2];
 const envToken=process.env.BOUNCE_LAB_API_TOKEN;
@@ -54,6 +53,12 @@ export function stop(endpoint=pipe){
 }
 export async function serve(token,options,endpoint=pipe){
   let stack,closing=false;
+  const log=options?.log??record;
+  const notify=result=>{
+    if(process.connected)process.send(result,error=>{
+      if(error)journal(log,"stack","erreur réponse superviseur");
+    });
+  };
   const server=createServer(socket=>{
     socket.on("error",()=>{});
     socket.setTimeout(5000,()=>socket.destroy());
@@ -63,47 +68,56 @@ export async function serve(token,options,endpoint=pipe){
       closing=true;
       try{
         await stack.close();
+        journal(log,"stack","arrêt normal du superviseur");
         server.close();
         socket.end("arrêté");
-      }catch{closing=false;socket.end("refus");}
+      }catch{
+        journal(log,"stack","arrêt refusé");
+        closing=false;
+        socket.end("refus");
+      }
     });
   });
   try{
     await new Promise((resolve,reject)=>server.once("error",reject).listen(endpoint,resolve));
   }catch(e){
-    if(e.code==="EADDRINUSE")return process.send("existing");
+    if(e.code==="EADDRINUSE")return notify("existing");
     throw e;
   }
   try{
-    stack=await startStack(token,options);
-    process.send("ok");
+    stack=await startStack(token,{...options,log:(...args)=>journal(log,...args),
+      startService:options?.startService??((name,settings)=>launchService(name,settings,log))});
+    notify("ok");
   }catch(e){server.close();throw e;}
 }
-export async function launch(token,entry=new URL(import.meta.url)){
+export async function launch(token,entry=new URL(import.meta.url),log=record){
   return new Promise((resolve,reject)=>{
-    const child=fork(entry,["serve"],{detached:true,windowsHide:true,stdio:["ignore","ignore","ignore","ipc"]});
+    const child=forkDetached(entry,"serve");
+    observeChild(child,"stack",log);
     child.once("error",reject);
     child.once("exit",()=>reject(Error()));
     child.once("message",result=>{
-      child.disconnect();
+      if(child.connected)child.disconnect();
       child.unref();
       if(result==="ok"||result==="existing")resolve();
       else reject(new LocalError(result));
     });
-    child.send(token);
+    child.send(token,error=>{if(error)reject(error);});
   });
 }
 async function main(){
   if(action==="serve"){
+    watchLifecycle("stack");
     const token=await new Promise(resolve=>process.once("message",resolve));
     const providerMode=process.env.BOUNCE_AI_PROVIDER??"mock";
-    try{
-      await serve(token,{providerMode,makeProvider:()=>{
-        try { return configuredProvider(providerMode); }
-        catch { throw new LocalError("Vérifiez le mode ou la clé locale avec npm run openai:key:save."); }
-      }});
+    try{await serve(token,{providerMode});}
+    catch(e){
+      journal(record,"stack","échec démarrage superviseur");
+      process.exitCode=1;
+      if(process.connected)process.send(message(e),error=>{
+        if(error)journal(record,"stack","erreur réponse superviseur");
+      });
     }
-    catch(e){process.send(message(e));}
     return;
   }
   if(action==="stop"){

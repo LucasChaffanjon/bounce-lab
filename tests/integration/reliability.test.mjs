@@ -93,7 +93,7 @@ test("double lancement, conflit, arrêt sélectif, statut sans fuite",async t=>{
     const state=await inspect(token,run,p);
     assert.equal(state.studio,"ok");
     assert.deepEqual(state.factory,{jobs:0,plans:0,searches:0,available:0,provider:"mock",providerMode:"mock"});
-    await assert.rejects(startStack(token,{...options,providerMode:"openai",makeProvider:assert.fail}),
+    await assert.rejects(startStack(token,{...options,providerMode:"openai",startService:assert.fail}),
       /Fournisseur Factory différent/);
     assert.ok(!JSON.stringify([display(state,token),logs]).includes(token));
     await assert.rejects(startStack(randomUUID(),options),/token incompatible/);

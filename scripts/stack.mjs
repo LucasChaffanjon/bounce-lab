@@ -20,7 +20,7 @@ export function record(service,event){
 async function request(port,path,headers={}){
   return fetch(url(port)+path,{headers,redirect:"error",signal:AbortSignal.timeout(2500)});
 }
-async function probe(name,port,token){
+async function probe(name,port,token,retry=true){
   const nonce=randomBytes(32).toString("hex");
   try{
     if(name==="factory"){
@@ -34,7 +34,12 @@ async function probe(name,port,token){
     if(!res.ok) return "conflit";
     const valid=name==="studio"?(await res.text()).includes("<title>Bounce Lab Studio</title>"):(await res.json()).status==="ok";
     return valid?"ok":"conflit";
-  }catch(e){return e.cause?.code==="ECONNREFUSED"?"arrêté":"conflit";}
+  }catch(e){
+    const code=e.cause?.code;
+    // Une connexion HTTP réutilisée peut se fermer entre la dernière requête et l'arrêt du service.
+    if(retry && (code==="UND_ERR_SOCKET" || code==="ECONNRESET"))return probe(name,port,token,false);
+    return code==="ECONNREFUSED"?"arrêté":"conflit";
+  }
 }
 export const factoryStatus = token => probe("factory", ports.factory, token);
 const localDesktop=join(process.env.LOCALAPPDATA||".","Programs","DockerDesktop");
@@ -86,19 +91,26 @@ async function waitFor(test,seconds,message){
   }while(Date.now()<end);
   fail(message);
 }
+export async function createStudio(port){
+  const studio=await createServer({configFile:false,envFile:false,logLevel:"silent",server:{host,port,strictPort:true}});
+  try{
+    await studio.listen();
+    return studio;
+  }catch(error){await studio.close();throw error;}
+}
 export async function startStack(token,{run=docker,p=ports,log=record,store,worker,reuseOnly=false,
-  providerMode, makeProvider}={}){
+  providerMode, startService}={}){
   checkToken(token);
   let factory,studio,owned;
   async function close(){
-    if(factory?.busy())fail("Travail ou recherche en cours. Attendez la fin.");
-    if(owned && !factory){
+    if(factory?.busy?.())fail("Travail ou recherche en cours. Attendez la fin.");
+    if(owned && (!factory || factory.exited)){
       const state=await probe("factory",p.factory,token);
       if(state!=="arrêté" && (typeof state!=="object" || state.jobs || state.searches || state.plans))
         fail("Activité Factory inconnue ou en cours.");
     }
-    if(factory){await factory.close();factory=null;log("factory","arrêt");}
-    if(studio){await studio.close();studio=null;log("studio","arrêt");}
+    if(factory){if(!factory.exited){await factory.close();log("factory","arrêt");}factory=null;}
+    if(studio){if(!studio.exited){await studio.close();log("studio","arrêt");}studio=null;}
     if(owned){
       const c=await info(run);
       if(!c.docker) fail("Docker inaccessible. Vérifiez n8n.");
@@ -117,7 +129,6 @@ export async function startStack(token,{run=docker,p=ports,log=record,store,work
     }
     if(providerMode && state.factory!=="arrêté" && state.factory.providerMode!==providerMode)
       fail("Fournisseur Factory différent du mode demandé. Arrêtez la Factory active, puis relancez.");
-    const provider=state.factory==="arrêté"?makeProvider?.():undefined;
     if(reuseOnly && !state.container.running)fail("n8n déjà actif requis.");
     if(!state.container.docker){
       const child=spawn(join(desktop,"Docker Desktop.exe"),[],{windowsHide:true,detached:true,stdio:"ignore"});
@@ -142,13 +153,14 @@ export async function startStack(token,{run=docker,p=ports,log=record,store,work
     if(!await localMapping(run,c.id))fail("Vérifiez le port local 5678 de n8n.");
     await waitFor(async()=>await probe("n8n",p.n8n)==="ok",60,"n8n ne répond pas sur 5678.");
     log("n8n",owned?"démarrage":"réutilisé");
-    if(state.factory==="arrêté")factory=await startFactory({token,port:p.factory,store,worker,provider});
-    log("factory",factory?(provider?.mode==="openai"?"démarrage openai":"démarrage mock"):"réutilisée");
     if(state.studio==="arrêté"){
-      studio=await createServer({configFile:false,envFile:false,logLevel:"silent",server:{host,port:p.studio,strictPort:true}});
-      await studio.listen();
+      studio=await (startService?startService("studio",{port:p.studio}):createStudio(p.studio));
     }
     log("studio",studio?"démarrage":"réutilisé");
+    if(state.factory==="arrêté")factory=await (startService
+      ?startService("factory",{token,port:p.factory,providerMode})
+      :startFactory({token,port:p.factory,store,worker}));
+    log("factory",factory?(providerMode==="openai"?"démarrage openai":"démarrage mock"):"réutilisée");
     return {close};
   }catch(error){await close();throw error;}
 }

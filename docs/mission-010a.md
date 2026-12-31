@@ -33,7 +33,9 @@ Get-NetTCPConnection -State Listen -LocalPort 5173,5678,8787 | Select-Object Loc
 ```
 Fermer uniquement l’application identifiée depuis son interface si nécessaire. Pour un token incompatible, vérifier la rotation et le compte Windows. Les journaux docker.log, n8n.log, studio.log, factory.log et stack.log sous %LOCALAPPDATA%\BounceLab contiennent des événements de cycle de vie. Aucun flux brut des services n’y est recopié.
 
-stop:all contacte le superviseur via un canal nommé. Attendre la fin des travaux Factory avant de réessayer un arrêt refusé. Vérifier aussi les exécutions dans n8n, dont la file interne n'est pas inspectée. Seuls les services lancés par la session sont arrêtés. Pour n8n, l’identifiant et la date de démarrage doivent encore correspondre. Docker Desktop reste disponible pour les autres conteneurs. Après perte du superviseur, un conteneur encore actif est traité comme préexistant.
+Depuis V2.12.3, le superviseur lance Studio et Factory dans deux processus Node détachés et garde un canal privé par processus. Seule Factory reçoit le token de service. Les journaux enregistrent les PID, les phases d’échec et, quand Node ou le superviseur peut les observer, les codes de sortie et signaux. Le processus encore actif journalise la perte du canal si le superviseur disparaît. Une terminaison forcée de tous les processus peut empêcher toute écriture finale.
+
+stop:all contacte le superviseur via un canal nommé. Attendre la fin des travaux Factory avant de réessayer un arrêt refusé. Vérifier aussi les exécutions dans n8n, dont la file interne n'est pas inspectée. Seuls les services lancés par la session sont arrêtés. Pour n8n, l’identifiant et la date de démarrage doivent encore correspondre. Docker Desktop reste disponible pour les autres conteneurs. Après perte du superviseur, les services encore actifs sont traités comme préexistants au prochain démarrage.
 
 ## Reprise après interruption
 
@@ -52,7 +54,7 @@ PREFLIGHT_MISMATCH interrompt le travail sans WebM ni MP4. Le diagnostic failure
 ## Vérifications
 
 - `npm run test:reliability` vérifie la divergence réelle, le diagnostic, SQLite, les services simulés, le contrôle d’accès et DPAPI avec des valeurs synthétiques.
-- `npm run test:stack` requiert n8n déjà actif. Il utilise un superviseur Windows, les ports 15574 et 15878, une base en mémoire et un travail simulé. Il vérifie le double démarrage, le refus pendant le travail et la conservation du conteneur.
+- `npm run test:stack` requiert n8n déjà actif. `npm run test:stack -- --simulated` remplace Docker et n8n par des réponses de test. Les deux variantes utilisent de vrais processus Studio et Factory sur les ports 15574 et 15878, une base en mémoire et des travaux simulés. Elles vérifient le double démarrage, le refus pendant un travail, la survie du Studio après une panne Factory et l’arrêt sélectif.
 - `npm run test:reliability:render` produit trois fichiers Full HD avec des seeds fixes sous renders/mission-010a. Lire preflight.ms et totalMs dans chaque manifeste.
 - Conserver les suites historiques, npm run test:all et npm run build. Les rendus des suites creative et intelligence ajoutent des entrées locales.
 

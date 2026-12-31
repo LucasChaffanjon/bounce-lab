@@ -14,6 +14,8 @@ npm run stop:all
 
 Le lanceur utilise le conteneur n8n existant, le Studio et la Factory locale en mode mock. Les services déjà démarrés ailleurs restent sous votre contrôle. Relancez `npm run token:save` pour remplacer la valeur ou `npm run token:remove` pour supprimer la copie locale.
 
+Depuis V2.12.3, Studio et Factory tournent dans deux processus Windows détachés. Si l’un quitte, l’autre peut poursuivre son activité. Les journaux de démarrage et de sortie sont sous `%LOCALAPPDATA%\BounceLab`.
+
 Le précontrôle Node et navigateur refuse une simulation divergente avant l’encodage. Une interruption conserve les réservations. Consultez le [guide de reprise, des ports et des tests](docs/mission-010a.md) avant de soumettre un nouveau travail.
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
