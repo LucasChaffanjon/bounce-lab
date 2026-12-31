@@ -21,8 +21,8 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
     job.status = state;
     job.error = error;
     job.finishedAt = new Date().toISOString();
-    if (job.conceptId) {
-      try { history.finish(job); }
+    if (history) {
+      try { history.finish(shutdown.signal.aborted && state==="failed" ? {...job,status:"interrupted"} : job); }
       catch { console.warn("Historique créatif indisponible pour le travail " + job.id); }
     }
     finished.push(job.id);
@@ -36,6 +36,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
     job.progress = { phase: "preparation" };
     const base = "renders/factory/" + job.id;
     try {
+      history?.finish(job);
       const metadata = await worker({
         text, output: base + ".mp4", cpu: true, signal, selection,
         progress: value => { job.progress = value; },
@@ -54,6 +55,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
       // Never return child-process stderr, credentials or absolute paths over HTTP.
       const reason = shutdown.signal.aborted ? "Arrêt du service"
         : signal.aborted ? "Délai de production dépassé"
+        : error.message === "PREFLIGHT_MISMATCH" ? error.message
         : error.exitCode === 2 ? "Configuration ou destination refusée"
         : error.exitCode === 4 ? "Validation ou publication MP4 impossible"
         : "Échec de production pendant " + job.progress.phase;
@@ -80,18 +82,19 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
       let selection;
       if (conceptId !== undefined) {
         if (!history) throw httpError(503, "Historique indisponible");
-        const plan = history.attach(conceptId, config, job.id);
+        job.conceptId = conceptId;
+        const plan = history.attach(conceptId, config, job.id,job);
         config = plan.config;
         selection = plan.selection?.presentation ? { ...plan.selection, creativePlan:plan } : plan.selection;
-        job.conceptId = conceptId;
-      }
+      } else history?.enqueue(job,config);
       jobs.set(job.id, job);
       waiting.push({ job, text: JSON.stringify(config), selection });
       const accepted = { ...job };
       pump();
       return accepted;
     },
-    get: id => jobs.get(id),
+    count: () => Number(!!active)+waiting.length,
+    get: id => jobs.get(id) ?? history?.job(id),
     async close() {
       shutdown.abort();
       for (const { job } of waiting.splice(0)) finish(job, "failed", "Arrêt du service");

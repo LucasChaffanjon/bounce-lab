@@ -48,7 +48,10 @@ export async function produce({ text, output: name, sample, signal, selection, c
     metadata.git = await gitInfo(signal);
     progress({ phase: "simulation" });
     log("Simulation et rendu WebM");
-    const rendered = await renderWebm(text, sample, webm, signal, log, progress, selection?.presentation);
+    metadata.preflight={};
+    metadata.selection=selection;
+    progress({ phase:"preflight" });
+    const rendered = await renderWebm(text, sample, webm, signal, log, progress, selection, metadata.preflight);
     Object.assign(metadata, rendered.manifest, {
       browser: rendered.browser, renderMs: rendered.renderMs,
       webm: { bytes: rendered.bytes, sha256: await fingerprint(webm, signal) },

@@ -31,6 +31,7 @@ export function createStore(file) {
         signature TEXT, plan TEXT, provider TEXT, engineVersion TEXT, jobId TEXT UNIQUE,
         status TEXT, result TEXT, publicationId TEXT, statisticsId TEXT
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS factory_jobs(id TEXT PRIMARY KEY, status TEXT, config TEXT, snapshot TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS sequences (mode TEXT PRIMARY KEY, next INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS selections (
         searchId TEXT PRIMARY KEY, conceptId TEXT, createdAt TEXT, options TEXT,
@@ -70,6 +71,27 @@ export function createStore(file) {
 
   return {
     vault,
+    recover() {
+      transaction(()=>db.exec(`
+        UPDATE factory_jobs SET status='interrupted' WHERE status IN ('queued','running');
+        UPDATE plans SET status='interrupted' WHERE (status IS NULL OR status IN ('queued','running'))
+          AND (jobId IS NOT NULL OR conceptId IN (SELECT conceptId FROM vault WHERE conceptId IS NOT NULL));
+      `));
+    },
+    job(id) {
+      const row=db.prepare("SELECT status,snapshot FROM factory_jobs WHERE id=?").get(id);
+      if (!row) {
+        const old=db.prepare("SELECT conceptId,status,result FROM plans WHERE jobId=?").get(id);
+        if(old?.status) return {id,...old,result:JSON.parse(old.result),progress:{phase:old.status}};
+        return;
+      }
+      const job=JSON.parse(row.snapshot);
+      if(row.status==='interrupted') Object.assign(job,{status:row.status,error:"Production interrompue",progress:{phase:row.status}});
+      return job;
+    },
+    enqueue(job,config) {
+      db.prepare("INSERT INTO factory_jobs VALUES(?,?,?,?)").run(job.id,job.status,JSON.stringify(config),JSON.stringify(job));
+    },
     close: () => db.close(),
     usage,
     // Creation of the paid ledger requires a separate, local operator action.
@@ -144,7 +166,7 @@ export function createStore(file) {
         }
       });
     },
-    attach(conceptId, config, jobId) {
+    attach(conceptId, config, jobId, job={id:jobId,status:"queued",conceptId}) {
       return transaction(() => {
         const row = db.prepare("SELECT plan,jobId FROM plans WHERE conceptId=?").get(conceptId);
         const plan = row && JSON.parse(row.plan);
@@ -153,13 +175,17 @@ export function createStore(file) {
             !isDeepStrictEqual(original, config)) {
           throw httpError(409, "Concept inconnu, déjà utilisé ou configuration modifiée");
         }
-        db.prepare("UPDATE plans SET jobId=? WHERE conceptId=?").run(jobId, conceptId);
+        this.enqueue(job,config);
+        db.prepare("UPDATE plans SET jobId=?,status='queued' WHERE conceptId=?").run(jobId, conceptId);
         return plan; // keep the same key order for configSha256 in the manifest
       });
     },
     finish(job) {
-      db.prepare("UPDATE plans SET status=?, result=? WHERE jobId=?")
-        .run(job.status, JSON.stringify(job.result), job.id);
+      transaction(()=>{
+        db.prepare("UPDATE factory_jobs SET status=?, snapshot=? WHERE id=?").run(job.status,JSON.stringify(job),job.id);
+        db.prepare("UPDATE plans SET status=?, result=? WHERE jobId=?")
+          .run(job.status, JSON.stringify(job.result), job.id);
+      });
     },
     history(limit = 10) {
       return db.prepare("SELECT * FROM plans ORDER BY rowid DESC LIMIT ?").all(limit)

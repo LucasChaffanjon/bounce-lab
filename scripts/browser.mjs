@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { preflight } from "./preflight.mjs";
 import { createServer } from "vite";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -52,8 +53,11 @@ export async function saveWebm(page, target, bytes) {
   });
 }
 
-export async function renderWebm(text, sample, target, signal, log, progress = () => {}, presentation) {
+export async function renderWebm(text, sample, target, signal, log, progress = () => {}, selection, report={}) {
   return withStudio(async (page, browser) => {
+    report.browser=browser;
+    await preflight(page,text,selection,report);
+    const presentation=selection?.presentation;
     page.on("console", msg => {
       const match = /^WebM (.+) (\d+)\/(\d+)$/.exec(msg.text());
       if (match) {

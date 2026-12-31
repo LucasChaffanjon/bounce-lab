@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "game": "color-infection-v2",
+  "seed": "lab-production-21-color-infection-v2-b-25",
+  "duration": 76,
+  "physics": {
+    "count": 9,
+    "gravity": 10,
+    "speed": 0.4,
+    "elasticity": 1,
+    "ballSize": 6,
+    "growth": 12,
+    "rotation": 0.8,
+    "collisions": true
+  },
+  "visual": {
+    "trails": false
+  },
+  "audio": {
+    "audioMode": "bounce",
+    "volume": 0.18,
+    "instrument": "triangle",
+    "notes": "",
+    "musicPreset": "custom",
+    "sample": null
+  },
+  "rhythmTrack": null,
+  "export": {
+    "profile": "fullhd30",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "videoBitrate": 9000000,
+    "format": "webm",
+    "videoCodec": "vp8",
+    "audioCodec": "opus",
+    "sampleRate": 48000,
+    "audioBitrate": 128000
+  }
+}

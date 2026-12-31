@@ -35,6 +35,7 @@ export function createVault(db, transaction) {
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
   const rank = db.prepare("UPDATE vault SET rarity=?,reference=?,merit=? WHERE game=? AND seed=?");
   const status = `CASE WHEN p.status='completed' THEN 'produced' WHEN p.status='failed' THEN 'failed'
+    WHEN p.status='interrupted' THEN 'interrupted'
     WHEN p.jobId IS NOT NULL THEN 'submitted' WHEN v.conceptId IS NOT NULL THEN 'selected'
     WHEN v.merit IS NOT NULL THEN 'ready' ELSE 'excluded' END`;
   const join = " FROM vault v LEFT JOIN plans p ON p.conceptId=v.conceptId ";
@@ -70,6 +71,7 @@ export function createVault(db, transaction) {
   }
 
   return {
+    available: () => db.prepare("SELECT count(*) n"+join+"WHERE "+status+"='ready'").get().n,
     history: () => db.prepare(`SELECT game,json_extract(plan,'$.selection.profile') profile FROM plans
       WHERE mode='production' AND status='completed' AND json_extract(plan,'$.selection.preview')=0
       ORDER BY rowid DESC LIMIT 50`).all(),

@@ -1,5 +1,21 @@
 # Bounce Lab Studio V2
 
+## V2.11 — démarrage Windows
+
+Dans PowerShell, depuis le projet, copiez le token Factory déjà utilisé dans n8n, puis lancez `npm run token:save`. Tapez uniquement **OUI** pour autoriser la lecture du presse-papiers. Videz ensuite le presse-papiers et son historique. Windows protège le fichier par DPAPI pour votre compte. Utilisez `npm.cmd` si la politique PowerShell bloque `npm.ps1`.
+
+Au premier passage, attendez la fin des travaux puis fermez avec Ctrl+C l’ancienne Factory dans son terminal. Le nouveau lanceur vérifie son identité avant toute authentification.
+
+```powershell
+npm run start:all
+npm run status:all
+npm run stop:all
+```
+
+Le lanceur utilise le conteneur n8n existant, le Studio et la Factory locale en mode mock. Les services déjà démarrés ailleurs restent sous votre contrôle. Relancez `npm run token:save` pour remplacer la valeur ou `npm run token:remove` pour supprimer la copie locale.
+
+Le précontrôle Node et navigateur refuse une simulation divergente avant l’encodage. Une interruption conserve les réservations. Consultez le [guide de reprise, des ports et des tests](docs/mission-010a.md) avant de soumettre un nouveau travail.
+
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
 ## Physique dynamique V2.10

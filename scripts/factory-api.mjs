@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer as createVite } from "vite";
 import { root } from "./paths.mjs";
@@ -85,12 +85,13 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
   checkToken(token);
   const expected = Buffer.from("Bearer " + token);
   const data = await catalog();
-  const history = store ?? await openStore().catch(() => null);
+  const history = store ?? await openStore();
   const queue = createQueue(worker, limits.timeoutMs, history);
   const searches = createSearchService(data, history, () => discoveries.busy());
   const discoveries = discoveryService(data, history, () => searches.busy());
   const shutdown = new AbortController();
   const pending = new Set();
+  const activity=()=>({jobs:queue.count(),searches:Number(searches.busy())+Number(discoveries.busy()),plans:pending.size});
   async function plan({ mode, search, game }) {
     if (!history) throw httpError(503, "Historique créatif indisponible");
     const options = menu(data, mode, history.context(mode), search ? game : mode === "production" ? "color-infection-v2" : undefined);
@@ -113,12 +114,18 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
     };
     try {
       const { method, url } = req;
-      if (method === "GET" && url === "/health") return send(200, { status: "ok" });
+      if (method === "GET" && url === "/health") {
+        res.setHeader("X-Bounce-Service","factory");
+        const nonce=req.headers["x-bounce-nonce"];
+        if(/^[a-f0-9]{64}$/.test(nonce)) res.setHeader("X-Bounce-Proof",createHmac("sha256",token).update("status:"+nonce).digest("hex"));
+        return send(200, { status: "ok" });
+      }
       const auth = Buffer.from(req.headers.authorization ?? "");
       if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
         res.setHeader("WWW-Authenticate", "Bearer");
         throw httpError(401, "Authentification requise");
       }
+      if (method === "GET" && url === "/status") return send(200,{...activity(),provider:provider.name,available:history?.vault.available()??null});
       if (method === "GET" && url === "/games") return send(200, data.games);
       if (method === "GET" && url === "/profiles") return send(200, data.profiles);
       if (method === "POST" && url === "/creative/plan") {
@@ -204,10 +211,16 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
   server.maxConnections = 32;
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "127.0.0.1", resolve);
+    server.listen(port, "127.0.0.1", ()=>{
+      try {
+        if(port===8787) history.recover();
+        resolve();
+      } catch(error){ server.close(); reject(error); }
+    });
   }).catch(error => { if (!store) history?.close(); throw error; });
   return {
     port: server.address().port,
+    busy:()=>Object.values(activity()).some(Boolean),
     async close() {
       shutdown.abort();
       const stopped = new Promise(resolve => server.close(resolve));

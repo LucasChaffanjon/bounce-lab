@@ -101,6 +101,13 @@
 - Lire docs/mission-009c.md. Limiter physics.schedule v1 aux deux Color Infection. Valider avant le premier tick. Aucun changement conditionné par le gagnant, le temps réel ou un tirage supplémentaire. La vitesse multiplie le déplacement, sans modifier la cadence de lecture. Préserver les profils statiques et le calendrier dans les empreintes. Vérifier les valeurs réellement appliquées et la conclusion avant toute publication locale.
 - Lancer npm run test:dynamic et npm run test:dynamic:render. Conserver un diagnostic si Node et le navigateur divergent. Ne pas assouplir les conditions de victoire ou ignorer une divergence.
 
+## Fiabilité et démarrage Windows V2.11
+
+- Lire docs/mission-010a.md. Garder la configuration 009C originale dans tests/fixtures/divergence.json. Vérifier le refus avant WebM, le diagnostic et les contrôles finaux indépendants. Aucun ajustement des vitesses initiales en production. Versionner le moteur avant toute modification des calculs physiques.
+- Conserver la transaction SQLite entre réservation et admission, la reprise après acquisition du port 8787 et les états interrupted. Aucun redémarrage implicite de production. Vérifier les fichiers présents avant toute décision de reprise.
+- Utiliser npm run token:save et npm run token:remove uniquement à l’initiative de l’utilisateur. Ne jamais lire son presse-papiers ou ses identifiants en test. Conserver DPAPI hors dépôt, les journaux à vocabulaire fermé, le fournisseur mock et les ports locaux. Ne jamais tuer un processus pour libérer un port.
+- Vérifier npm run start:all, npm run status:all et npm run stop:all. Lancer npm run test:reliability, npm run test:reliability:render et npm run test:stack. Le dernier requiert n8n déjà actif. Distinguer services simulés, démarrage à froid et réutilisation réelle.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.
