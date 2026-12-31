@@ -113,13 +113,14 @@ test("009C — même configuration, rejet avant encodage",async()=>{
   let dir;
   await assert.rejects(produce({text,output:base+"/test.mp4",cpu:true,
     signal:AbortSignal.timeout(60000),log:s=>{if(s.startsWith("Diagnostic")) dir=s.split(" — ")[1];}
-  }),/PREFLIGHT_MISMATCH/);
+  }),error=>error.message==="PREFLIGHT_MISMATCH" && !!error.mismatch?.environment && !!error.mismatch.browser);
   assert.deepEqual(await readdir(dir),["failure.json"]);
   const {preflight:p}=JSON.parse(await readFile(join(dir,"failure.json")));
   console.log(p.node.end,p.edge.end,p.ms);
   assert.deepEqual(p.config,JSON.parse(text));
   assert.equal(p.node.end.tick,8664);
   assert.equal(p.edge.end,null);
+  assert.equal(JSON.parse(p.environment).node, process.version);
 });
 test("009C — première différence de position",async()=>{
   const c=JSON.parse(text);

@@ -17,12 +17,12 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
   const shutdown = new AbortController();
   let active;
 
-  function finish(job, state, error = null) {
+  function finish(job, state, error = null, mismatch) {
     job.status = state;
     job.error = error;
     job.finishedAt = new Date().toISOString();
     if (history) {
-      try { history.finish(shutdown.signal.aborted && state==="failed" ? {...job,status:"interrupted"} : job); }
+      try { history.finish(shutdown.signal.aborted && state==="failed" ? {...job,status:"interrupted"} : job, mismatch); }
       catch { console.warn("Historique créatif indisponible pour le travail " + job.id); }
     }
     finished.push(job.id);
@@ -59,7 +59,7 @@ export function createQueue(worker = produce, timeoutMs = limits.timeoutMs, hist
         : error.exitCode === 2 ? "Configuration ou destination refusée"
         : error.exitCode === 4 ? "Validation ou publication MP4 impossible"
         : "Échec de production pendant " + job.progress.phase;
-      finish(job, "failed", reason);
+      finish(job, "failed", reason, reason === "PREFLIGHT_MISMATCH" ? error.mismatch : undefined);
     }
   }
 

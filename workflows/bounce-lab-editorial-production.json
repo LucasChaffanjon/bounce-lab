@@ -1,5 +1,5 @@
 {
-  "name": "Bounce Lab — Direction éditoriale V2.12",
+  "name": "Bounce Lab — Direction éditoriale V2.12.1",
   "nodes": [
     {
       "id": "009bafca-52cf-4efb-96fe-26cf5eb76200",
@@ -88,7 +88,7 @@
           "conditions": [
             {
               "id": "c3097c41-52cf-4efb-96fe-26cf5eb76202",
-              "leftValue": "={{ !!$json.items?.[0]?.id && $json.items[0].score.version === 2 }}",
+              "leftValue": "={{ $runIndex < 5 && !!$('Classement V2').first().json.items?.[$runIndex]?.id && $('Classement V2').first().json.items[$runIndex].score.version === 2 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -113,7 +113,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=http://host.docker.internal:8787/vault/{{ $json.items[0].id }}/direct",
+        "url": "=http://host.docker.internal:8787/vault/{{ $('Classement V2').first().json.items[$runIndex].id }}/direct",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
@@ -150,7 +150,7 @@
           "conditions": [
             {
               "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db4",
-              "leftValue": "={{ $json.selection?.vaultId === $('Classement V2').first().json.items[0].id && $json.selection.presentation.version === 1 && $json.selection.end.tick >= 7800 && $json.selection.end.tick <= 10440 && $json.config.duration === Math.ceil($json.selection.end.tick/120)+3 && !$json.preview }}",
+              "leftValue": "={{ $json.selection?.vaultId === $('Classement V2').first().json.items[$runIndex].id && $json.selection.presentation.version === 1 && $json.selection.end.tick >= 7800 && $json.selection.end.tick <= 10440 && $json.config.duration === Math.ceil($json.selection.end.tick/120)+3 && !$json.preview }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -227,7 +227,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "=http://host.docker.internal:8787/jobs/{{ $('Créer le travail').first().json.id }}",
+        "url": "=http://host.docker.internal:8787/jobs/{{ $json.id }}",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
@@ -294,7 +294,7 @@
           "conditions": [
             {
               "id": "c3097c41-52cf-4efb-96fe-26cf5eb76207",
-              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $('Plan vérifié').first().json.conceptId && $json.result?.verified === true && $json.result.fullyDecoded && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.outcome.tick === $('Plan vérifié').first().json.selection.end.tick && $json.result.outcome.label === $('Plan vérifié').first().json.selection.end.label && $json.result.resultFrames >= 90 }}",
+              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $('Plan vérifié').item.json.conceptId && $json.result?.verified === true && $json.result.fullyDecoded && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.outcome.tick === $('Plan vérifié').item.json.selection.end.tick && $json.result.outcome.label === $('Plan vérifié').item.json.selection.end.label && $json.result.resultFrames >= 90 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -323,25 +323,25 @@
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c0",
               "name": "concept",
-              "value": "={{ $('Plan vérifié').first().json.name }}",
+              "value": "={{ $('Plan vérifié').item.json.name }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c1",
               "name": "jeu",
-              "value": "={{ $('Plan vérifié').first().json.game }}",
+              "value": "={{ $('Plan vérifié').item.json.game }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c2",
               "name": "seed",
-              "value": "={{ $('Plan vérifié').first().json.seed }}",
+              "value": "={{ $('Plan vérifié').item.json.seed }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c3",
               "name": "duree",
-              "value": "={{ $('Plan vérifié').first().json.config.duration }}",
+              "value": "={{ $('Plan vérifié').item.json.config.duration }}",
               "type": "number"
             },
             {
@@ -353,25 +353,25 @@
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c5",
               "name": "titre",
-              "value": "={{ $('Plan vérifié').first().json.tiktok.title }}",
+              "value": "={{ $('Plan vérifié').item.json.tiktok.title }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c6",
               "name": "description",
-              "value": "={{ $('Plan vérifié').first().json.tiktok.description }}",
+              "value": "={{ $('Plan vérifié').item.json.tiktok.description }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c7",
               "name": "hashtags",
-              "value": "={{ $('Plan vérifié').first().json.tiktok.hashtags }}",
+              "value": "={{ $('Plan vérifié').item.json.tiktok.hashtags }}",
               "type": "array"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c8",
               "name": "conceptId",
-              "value": "={{ $('Plan vérifié').first().json.conceptId }}",
+              "value": "={{ $('Plan vérifié').item.json.conceptId }}",
               "type": "string"
             },
             {
@@ -383,7 +383,7 @@
             {
               "name": "score",
               "type": "number",
-              "value": "={{ $('Plan vérifié').first().json.selection.scoreV2.total }}",
+              "value": "={{ $('Plan vérifié').item.json.selection.scoreV2.total }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064110"
             },
             {
@@ -401,13 +401,13 @@
             {
               "name": "explores",
               "type": "number",
-              "value": "={{ $('Plan vérifié').first().json.selection.explored }}",
+              "value": "={{ $('Plan vérifié').item.json.selection.explored }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064113"
             },
             {
               "name": "valides",
               "type": "number",
-              "value": "={{ $('Plan vérifié').first().json.selection.valid }}",
+              "value": "={{ $('Plan vérifié').item.json.selection.valid }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064114"
             },
             {
@@ -431,13 +431,13 @@
             {
               "id": "output-vaultId",
               "name": "vaultId",
-              "value": "={{ $('Plan vérifié').first().json.selection.vaultId }}",
+              "value": "={{ $('Plan vérifié').item.json.selection.vaultId }}",
               "type": "string"
             },
             {
               "id": "output-theme",
               "name": "theme",
-              "value": "={{ $('Plan vérifié').first().json.selection.presentation.theme }}",
+              "value": "={{ $('Plan vérifié').item.json.selection.presentation.theme }}",
               "type": "string"
             }
           ]
@@ -457,6 +457,69 @@
       "parameters": {
         "errorType": "errorMessage",
         "errorMessage": "={{ $json.error || \"Aucun candidat valide, délai atteint ou rendu non vérifié\" }}"
+      }
+    },
+    {
+      "id": "0121afca-52cf-4efb-96fe-26cf5eb76210",
+      "name": "Divergence précontrôle",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        230
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0121afca-52cf-4efb-96fe-26cf5eb76211",
+              "leftValue": "={{ $json.status === \"failed\" && $json.error === \"PREFLIGHT_MISMATCH\" && $json.conceptId === $('Plan vérifié').item.json.conceptId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0121afca-52cf-4efb-96fe-26cf5eb76212",
+      "name": "Aucun candidat compatible",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -110,
+        230
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "output-status",
+              "name": "status",
+              "value": "NO_COMPATIBLE_CANDIDATE",
+              "type": "string"
+            },
+            {
+              "id": "output-attempts",
+              "name": "attempts",
+              "value": "={{ Math.min(5, $('Classement V2').first().json.items.length) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
       }
     }
   ],
@@ -505,7 +568,7 @@
         ],
         [
           {
-            "node": "Interrompre",
+            "node": "Aucun candidat compatible",
             "type": "main",
             "index": 0
           }
@@ -597,6 +660,24 @@
         [
           {
             "node": "Résumé",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Divergence précontrôle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Divergence précontrôle": {
+      "main": [
+        [
+          {
+            "node": "Candidat disponible",
             "type": "main",
             "index": 0
           }

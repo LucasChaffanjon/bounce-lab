@@ -191,11 +191,15 @@ export function createStore(file) {
         return plan; // keep the same key order for configSha256 in the manifest
       });
     },
-    finish(job) {
+    finish(job, mismatch) {
       transaction(()=>{
         db.prepare("UPDATE factory_jobs SET status=?, snapshot=? WHERE id=?").run(job.status,JSON.stringify(job),job.id);
         db.prepare("UPDATE plans SET status=?, result=? WHERE jobId=?")
           .run(job.status, JSON.stringify(job.result), job.id);
+        if (job.status === "failed" && job.error === "PREFLIGHT_MISMATCH" && mismatch?.environment) {
+          const row = db.prepare("SELECT plan,engineVersion FROM plans WHERE jobId=?").get(job.id);
+          if (row) vault.rememberPreflight(JSON.parse(row.plan), row.engineVersion, job.id, mismatch);
+        }
       });
     },
     history(limit = 10) {

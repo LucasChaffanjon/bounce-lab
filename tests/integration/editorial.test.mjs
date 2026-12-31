@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rmdir, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { catalog,startFactory } from "../../scripts/factory-api.mjs";
@@ -203,7 +205,7 @@ test("les expressions n8n appliquent la décision Luna simulée à un candidat d
   assert.equal(ranked.items[0].seed, dynamic.config.seed);
   assert.equal(ranked.items[0].score.version, 2);
   const directionRoute = node("Direction").url.split(":8787")[1].replace(/{{(.+?)}}/, (_, code) =>
-    runInNewContext(code.trim(), { $json: ranked }));
+    runInNewContext(code.trim(), { $runIndex: 0, $: () => ({ first: () => ({ json: ranked }) }) }));
   const result = await send(directionRoute, expression(node("Direction").jsonBody, {
     $: name => ({ first: () => { assert.equal(name, proposalNode); return { json: proposal }; } }),
   }));
@@ -214,4 +216,127 @@ test("les expressions n8n appliquent la décision Luna simulée à un candidat d
   assert.deepEqual(result.selection.applied, dynamic.telemetry.applied);
   assert.deepEqual(result.selection.end, dynamic.telemetry.end);
   assert.equal(expression(node("Créer le travail").jsonBody, { $json: result }), JSON.stringify(result.config));
+});
+
+test("repli du workflow sur le deuxième candidat et mémoire du précontrôle", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "bounce-preflight-"));
+  const file = join(dir, "factory.sqlite");
+  const store = createStore(file);
+  const token = randomBytes(32).toString("hex");
+  const environment = "fixture/node-26/edge-159";
+  const { vault } = store;
+  let service;
+  t.after(async () => {
+    await service?.close();
+    store.close();
+    await unlink(file);
+    await rmdir(dir);
+  });
+  for (const [game, family, seed, index] of [
+    ["infection", "v1-4", "lab009a-extreme-v1-4-724", 724],
+    ["triangles", "triangles-light", "smoke-triangles-triangles-light-0", 0],
+  ]) {
+    const o = options(data, { game, profile: "classic", seed: game });
+    const best = replay(game, family, seed);
+    const run = { id: game, options: o, batch: { family }, engine: data.engineVersion,
+      revision: "009a-1", completed: 1 };
+    vault.start(run);
+    vault.checkpoint(run, [{ ...best, index }]);
+    vault.finish(run);
+    assert.equal(run.eligible, 1);
+  }
+  const ready = vault.list(new URLSearchParams());
+  const known = vault.candidate(ready[0].id);
+  vault.rememberPreflight({ config: known.config, selection: known.telemetry }, data.engineVersion,
+    "fixture", { environment: "scope-check", browser: "158.0.0.0" });
+  assert.deepEqual(vault.list(new URLSearchParams(), true, data.engineVersion, "scope-check").map(r => r.id),
+    [ready[1].id]);
+  assert.equal(vault.families(data.engineVersion, "scope-check").length, 1);
+  assert.equal(vault.families(data.engineVersion, environment).length, 2);
+  const attempts = [];
+  service = await startFactory({ token, port: 0, store, environment: () => environment,
+    worker: async ({ text, selection }) => {
+      attempts.push(JSON.parse(text));
+      if (attempts.length === 1) {
+        throw Object.assign(Error("PREFLIGHT_MISMATCH"), { mismatch: { environment, browser: "159.0.0.0" } });
+      }
+      return { mp4: { fullyDecoded: true, sha256: "a".repeat(64), format: { size: 1024 } },
+        outcome: selection.end, outcomeVerified: true, resultFrames: 90 };
+    },
+  });
+  const flow = JSON.parse(await readFile("workflows/bounce-lab-editorial-production.json", "utf8"));
+  const node = name => flow.nodes.find(n => n.name === name).parameters;
+  const condition = name => node(name).conditions.conditions[0].leftValue;
+  const evaluateExpression = (value, context) => runInNewContext(value.slice(3, -2).trim(), context);
+  function pathFor(name, context) {
+    const url = node(name).url.replace(/^=/, "").replace(/{{(.+?)}}/g,
+      (_, code) => runInNewContext(code.trim(), context));
+    return new URL(url).pathname;
+  }
+  async function send(path, body, expected = 200, conceptId) {
+    const res = await fetch("http://127.0.0.1:" + service.port + path, {
+      method: body === undefined ? "GET" : "POST", body,
+      headers: { authorization: "Bearer " + token, "content-type": "application/json",
+        ...(conceptId && { "X-Bounce-Concept-Id": conceptId }) },
+    });
+    const result = await res.json();
+    assert.equal(res.status, expected, result.error);
+    return result;
+  }
+  const proposal = await send(pathFor("Proposition créative"), "{}");
+  assert.equal(proposal.provider, "mock");
+  const ranked = await send(pathFor("Classement V2"), JSON.stringify(proposal.filters));
+  assert.equal(ranked.items.length, 2);
+  const plans = [];
+  const lookup = (name, plan, items = ranked.items) => ({
+    first: () => ({ json: name === "Classement V2" ? { items } : proposal }),
+    item: { json: plan },
+  });
+  for (let index = 0; index < ranked.items.length; index++) {
+    const context = { $runIndex: index, $: name => lookup(name) };
+    assert.equal(evaluateExpression(condition("Candidat disponible"), context), true);
+    const plan = await send(pathFor("Direction", context), evaluateExpression(node("Direction").jsonBody, context));
+    plans.push(plan);
+    context.$ = name => lookup(name, plan);
+    context.$json = plan;
+    assert.equal(evaluateExpression(condition("Plan vérifié"), context), true);
+    const job = await send(pathFor("Créer le travail"),
+      evaluateExpression(node("Créer le travail").jsonBody, context), 202, plan.conceptId);
+    context.$json = job;
+    let result;
+    for (let poll = 0; poll < 20; poll++) {
+      result = await send(pathFor("État", context));
+      context.$json = result;
+      if (!evaluateExpression(condition("Continuer"), { ...context, $runIndex: poll })) break;
+    }
+    assert.equal(result.conceptId, plan.conceptId);
+    assert.equal(evaluateExpression(condition("MP4 validé"), context), index === 1);
+    assert.equal(evaluateExpression(condition("Divergence précontrôle"), context), index === 0);
+    assert.equal(evaluateExpression(condition("Divergence précontrôle"), {
+      ...context, $json: { ...result, error: "RENDER_OUTCOME_MISMATCH" },
+    }), false);
+  }
+  assert.deepEqual(attempts.map(c => c.seed), ranked.items.map(item => item.seed));
+  assert.equal(evaluateExpression(condition("Candidat disponible"), {
+    $runIndex: 2, $: name => lookup(name),
+  }), false);
+  assert.equal(evaluateExpression(condition("Candidat disponible"), {
+    $runIndex: 5, $: name => lookup(name, null, Array(6).fill(ranked.items[0])),
+  }), false);
+  assert.equal(flow.connections["Divergence précontrôle"].main[0][0].node, "Candidat disponible");
+  assert.equal(flow.connections["Divergence précontrôle"].main[1][0].node, "Interrompre");
+  assert.equal(flow.connections["Candidat disponible"].main[1][0].node, "Aucun candidat compatible");
+  const reopened = createStore(file);
+  try {
+    const [failed, success] = plans;
+    const cached = (plan, config = plan.config, engine = data.engineVersion, runtime = environment) =>
+      reopened.vault.preflightFailed(config, plan.selection, engine, runtime);
+    assert.ok(cached(failed));
+    assert.ok(!cached(failed, failed.config, data.engineVersion, "updated-browser"));
+    assert.ok(!cached(failed, failed.config, "updated-engine"));
+    assert.ok(!cached(failed, { ...failed.config, duration: failed.config.duration - 1 }));
+    assert.ok(!cached({ ...failed, selection: { ...failed.selection, end: null } }));
+    assert.ok(!cached(success));
+    assert.equal(reopened.vault.candidate(failed.selection.vaultId).status, "failed");
+  } finally { reopened.close(); }
 });

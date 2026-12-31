@@ -5,6 +5,13 @@ import { rarity, merit, revision } from "./editorial.mjs";
 const encode = JSON.stringify;
 const fingerprint = config => createHash("sha256").update(encode(config)).digest("hex");
 const conflict = () => { throw httpError(409, "Seed déjà réservée ou version incompatible"); };
+const canonical = value => JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v);
+// Include the expected outcome, since preflight can also reject a plan that
+// disagrees with two otherwise identical simulations.
+const preflightKey = (config, selection) => createHash("sha256").update(canonical({
+  config, end: selection?.end ?? null, applied: selection?.applied ?? [],
+})).digest("hex");
 
 export function createVault(db, transaction) {
   db.exec(`
@@ -28,7 +35,20 @@ export function createVault(db, transaction) {
     CREATE TABLE IF NOT EXISTS editorial_scores (
       candidate TEXT, version INTEGER, report TEXT NOT NULL, PRIMARY KEY(candidate,version)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS preflight_failures (
+      game TEXT, seed TEXT, signature TEXT, engine TEXT, environment TEXT,
+      browser TEXT NOT NULL, jobId TEXT NOT NULL,
+      PRIMARY KEY(game,seed,signature,engine,environment)
+    ) STRICT, WITHOUT ROWID;
   `);
+  db.function("preflight_key", { deterministic: true }, (config, selection) =>
+    preflightKey(JSON.parse(config), JSON.parse(selection)));
+  const excludeMismatch = `NOT EXISTS (SELECT 1 FROM preflight_failures f
+    WHERE f.game=v.game AND f.seed=v.seed AND f.engine=v.engine AND f.environment=?
+    AND f.signature=preflight_key(json_extract(v.candidate,'$.config'),json_extract(v.candidate,'$.telemetry')))`;
+  const failed = db.prepare(`SELECT 1 FROM preflight_failures
+    WHERE game=? AND seed=? AND signature=? AND engine=? AND environment=?`);
+  const remember = db.prepare("INSERT OR IGNORE INTO preflight_failures VALUES(?,?,?,?,?,?,?)");
   const save = db.prepare("UPDATE discoveries SET state=? WHERE id=?");
   const record = db.prepare("INSERT INTO trials VALUES(?,?,?,?,?,?,?,?,?,?,?)");
   const keep = db.prepare(`INSERT INTO vault(id,run,family,game,seed,profile,engine,revision,tick,total,suspense,candidate)
@@ -72,9 +92,19 @@ export function createVault(db, transaction) {
 
   return {
     available: () => db.prepare("SELECT count(*) n"+join+"WHERE "+status+"='ready'").get().n,
-    families: engine => db.prepare(`SELECT v.game,v.family,v.profile,v.run,count(*) available
+    families: (engine, environment) => db.prepare(`SELECT v.game,v.family,v.profile,v.run,count(*) available
       FROM vault v WHERE v.engine=? AND v.revision=? AND v.conceptId IS NULL AND v.merit IS NOT NULL
-      GROUP BY v.game,v.family,v.profile,v.run ORDER BY v.game,v.family,v.profile,v.run`).all(engine, revision),
+      ${environment ? "AND " + excludeMismatch : ""}
+      GROUP BY v.game,v.family,v.profile,v.run ORDER BY v.game,v.family,v.profile,v.run`)
+        .all(engine, revision, ...(environment ? [environment] : [])),
+    preflightFailed(config, expected, engine, environment) {
+      return !!environment && !!failed.get(config.game, config.seed, preflightKey(config, expected), engine, environment);
+    },
+    rememberPreflight(plan, engine, jobId, { environment, browser }) {
+      if (!environment || !browser) return;
+      const { config, selection } = plan;
+      remember.run(config.game, config.seed, preflightKey(config, selection), engine, environment, browser, jobId);
+    },
     history: () => db.prepare(`SELECT game,json_extract(plan,'$.selection.profile') profile FROM plans
       WHERE mode='production' AND status='completed' AND json_extract(plan,'$.selection.preview')=0
       ORDER BY rowid DESC LIMIT 50`).all(),
@@ -118,11 +148,15 @@ export function createVault(db, transaction) {
         save.run(encode(run), run.id);
       });
     },
-    list(params, balanced = false, engine) {
+    list(params, balanced = false, engine, environment) {
       const clauses = [], values = [];
       if (engine !== undefined) {
         clauses.push("v.engine=?", "v.revision=?");
         values.push(engine, revision);
+      }
+      if (environment) {
+        clauses.push(excludeMismatch);
+        values.push(environment);
       }
       for (const [k,v] of params) {
         if (["limit","offset"].includes(k)) continue;

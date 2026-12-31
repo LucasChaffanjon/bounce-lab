@@ -47,7 +47,7 @@ Le fichier tests/fixtures/divergence.json reprend la configuration du diagnostic
 
 La recherche reste sous Node. Avant le WebM, le producteur rejoue la configuration sous Node et dans la page Playwright utilisée ensuite pour encoder, sans dessin ni synthèse sonore. Chaque passe contrôle la seed et les événements programmés, avec limite de 30 secondes vérifiée toutes les 120 itérations. La signature FNV sur 32 bits résume les états de vie, identifiants, couleurs, scores et compteurs d’impacts à chaque tick. Elle ne prouve aucune identité binaire des trajectoires. Les applications du calendrier, le premier résultat et son tick doivent aussi correspondre au plan lorsqu’il existe. Les aperçus sans plan peuvent rester sans conclusion.
 
-PREFLIGHT_MISMATCH interrompt le travail sans WebM ni MP4. Le diagnostic failure.json conserve les observations disponibles et la sélection. Aucun candidat de remplacement automatique. Les validations de résultat après rendu, FFprobe, décodage intégral et empreintes restent nécessaires. Le moteur 2.3.0 et les données de la Vault ne sont pas recalculés.
+PREFLIGHT_MISMATCH interrompt le travail sans WebM ni MP4. Le diagnostic failure.json conserve les observations disponibles et la sélection. Depuis V2.12.1, le workflow Editorial Production peut essayer le candidat suivant du même classement, dans la limite de cinq tentatives et avec un précontrôle complet par candidat. Les validations de résultat après rendu, FFprobe, décodage intégral et empreintes restent nécessaires. Le moteur 2.3.0 et les données de la Vault ne sont pas recalculés.
 
 ## Vérifications
 

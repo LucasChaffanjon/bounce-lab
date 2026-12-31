@@ -82,14 +82,14 @@ async function body(req) {
   catch { throw httpError(400, "UTF-8 invalide"); }
 }
 
-export async function startFactory({ token, port = 8787, worker, provider = createProvider(), store } = {}) {
+export async function startFactory({ token, port = 8787, worker, provider = createProvider(), store, environment } = {}) {
   checkToken(token);
   const expected = Buffer.from("Bearer " + token);
   const data = await catalog();
   const history = store ?? await openStore();
   const queue = createQueue(worker, limits.timeoutMs, history);
   const searches = createSearchService(data, history, () => discoveries.busy());
-  const discoveries = discoveryService(data, history, () => searches.busy());
+  const discoveries = discoveryService(data, history, () => searches.busy(), environment);
   const shutdown = new AbortController();
   const pending = new Set();
   const activity=()=>({jobs:queue.count(),searches:Number(searches.busy())+Number(discoveries.busy()),plans:pending.size});

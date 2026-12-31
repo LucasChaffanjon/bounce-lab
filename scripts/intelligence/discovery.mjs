@@ -9,6 +9,7 @@ import { select } from "./service.mjs";
 import { inspect, scoreV2 } from "./insights.mjs";
 import { concepts, direct } from "./director.mjs";
 import { gamesEN } from "../../src/core/outcome.js";
+import { browserEnvironment } from "../browser.mjs";
 
 async function execute(data, vault, run, signal) {
   const o = run.options;
@@ -60,7 +61,7 @@ async function execute(data, vault, run, signal) {
   }
 }
 
-export function discoveryService(data, store, otherBusy = () => false) {
+export function discoveryService(data, store, otherBusy = () => false, environment = browserEnvironment) {
   const vault = store?.vault;
   let active;
   function check() {
@@ -140,7 +141,7 @@ export function discoveryService(data, store, otherBusy = () => false) {
       const recent = vault.history().slice(0, 2);
       const groups = new Map();
       const runs = new Map();
-      for (const row of vault.families(data.engineVersion)) {
+      for (const row of vault.families(data.engineVersion, environment())) {
         if (!data.games.some(g => g.id === row.game)) continue;
         if (!runs.has(row.run)) runs.set(row.run, get(row.run));
         const run = runs.get(row.run);
@@ -165,7 +166,7 @@ export function discoveryService(data, store, otherBusy = () => false) {
       }
       const items=[];
       const { weights, ...filters }=input;
-      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true,data.engineVersion)) {
+      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true,data.engineVersion,environment())) {
         if (!diverse(row,get(row.run).options.decision)) continue;
         const { score, insights }=this.rescore(row.id,{ weights });
         items.push({ id:row.id, family:row.family, game:row.game, seed:row.seed, score, clarity:insights.clarity.value });
@@ -194,6 +195,9 @@ export function discoveryService(data, store, otherBusy = () => false) {
       const run = get(row.run);
       if (!diverse(row,run.options.decision)) throw httpError(409, "Diversité requise après deux productions consécutives");
       const config = data.validate(JSON.stringify(row.config), true);
+      if (vault.preflightFailed(config, row.telemetry, data.engineVersion, environment())) {
+        throw httpError(409, "PREFLIGHT_MISMATCH");
+      }
       const limits = settings({}, config.seed);
       const best = evaluate(data, config, limits, []);
       if (best.reason || !isDeepStrictEqual(best.telemetry, row.telemetry) ||

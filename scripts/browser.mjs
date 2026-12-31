@@ -1,10 +1,25 @@
 import { chromium } from "@playwright/test";
+import playwright from "@playwright/test/package.json" with { type: "json" };
 import { preflight } from "./preflight.mjs";
 import { createServer } from "vite";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import { cpus, release, version } from "node:os";
 import path from "node:path";
 import { assertJob, root } from "./paths.mjs";
+
+const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const browserChannel = () => existsSync(edge) ? "msedge" : "chromium";
+
+export function browserEnvironment(channel = browserChannel()) {
+  try {
+    const executable = realpathSync(channel === "msedge" ? edge : chromium.executablePath());
+    const { size, mtimeMs, ctimeMs } = statSync(executable);
+    return JSON.stringify({ platform: process.platform, arch: process.arch, os: release(), build: version(),
+      cpu: cpus()[0]?.model, node: process.version, v8: process.versions.v8, playwright: playwright.version,
+      channel, executable, size, mtimeMs, ctimeMs });
+  } catch { return null; }
+}
 
 export async function withStudio(task, signal) {
   const server = await createServer({
@@ -16,8 +31,10 @@ export async function withStudio(task, signal) {
   try {
     signal?.throwIfAborted();
     await server.listen();
+    const channel = browserChannel();
+    const environment = browserEnvironment(channel);
     browser = await chromium.launch({
-      channel: existsSync("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe") ? "msedge" : "chromium",
+      channel,
       args: ["--enable-precise-memory-info"],
       handleSIGINT: false, handleSIGTERM: false,
     });
@@ -25,7 +42,7 @@ export async function withStudio(task, signal) {
     signal?.throwIfAborted();
     const page = await browser.newPage();
     await page.goto(server.resolvedUrls.local[0]);
-    return await task(page, browser.version());
+    return await task(page, browser.version(), environment === browserEnvironment(channel) ? environment : null);
   } finally {
     signal?.removeEventListener("abort", close);
     try { await browser?.close(); }
@@ -54,8 +71,9 @@ export async function saveWebm(page, target, bytes) {
 }
 
 export async function renderWebm(text, sample, target, signal, log, progress = () => {}, selection, report={}) {
-  return withStudio(async (page, browser) => {
+  return withStudio(async (page, browser, environment) => {
     report.browser=browser;
+    report.environment=environment;
     await preflight(page,text,selection,report);
     const presentation=selection?.presentation;
     page.on("console", msg => {

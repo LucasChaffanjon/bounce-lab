@@ -113,6 +113,7 @@ export async function produce({ text, output: name, sample, signal, selection, c
         json({ ...metadata, error: message, exitCode }), { flag: "wx" }))
         .catch(err => log(err.message));
     }
-    throw Object.assign(new Error(message, { cause: error }), { exitCode });
+    const mismatch = message === "PREFLIGHT_MISMATCH" ? metadata.preflight : undefined;
+    throw Object.assign(new Error(message, { cause: error }), { exitCode, mismatch });
   }
 }
