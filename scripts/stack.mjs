@@ -36,6 +36,7 @@ async function probe(name,port,token){
     return valid?"ok":"conflit";
   }catch(e){return e.cause?.code==="ECONNREFUSED"?"arrêté":"conflit";}
 }
+export const factoryStatus = token => probe("factory", ports.factory, token);
 const localDesktop=join(process.env.LOCALAPPDATA||".","Programs","DockerDesktop");
 const desktop=existsSync(join(localDesktop,"resources","bin","docker.exe"))?localDesktop:
   join(process.env.ProgramFiles||"C:/Program Files","Docker","Docker");
@@ -67,7 +68,13 @@ export function display(state,token){
     "Studio "+url(5173)+" — "+studio,
     "Factory "+url(8787)+"/health — "+(ok?"ok":f),
     "Token — "+(token?"présent":"absent"),
-    "IA — "+(ok && ["mock","openai"].includes(f.provider)?f.provider:"inconnue"),
+    "IA — "+(ok && f.providerMode==="openai" && /^[\w.-]{1,80}$/.test(f.provider) ?
+      "openai ("+f.provider+")" : ok && f.provider==="mock"?"mock":"inconnue"),
+    ...(f?.providerMode==="openai" ? [f.quota?.usage
+      ? "Quota IA UTC — "+f.quota.usage.today+"/"+f.quota.limits.daily+" aujourd’hui, "+
+        f.quota.usage.calls+"/"+f.quota.limits.monthly+" ce mois, "+
+        (f.quota.usage.estimatedUsd+f.quota.usage.reservedUsd).toFixed(6)+"/"+f.quota.limits.budgetUsd+" USD engagés"
+      : "Quota IA — registre indisponible, appels bloqués"] : []),
     ...["jobs","searches","plans","available"].map((k,i)=>["Travaux actifs ou en file","Recherches","Plans en cours","Seed Vault disponible"][i]+" — "+(Number.isInteger(f?.[k])?f[k]:"inconnu"))
   ].join("\n");
 }
@@ -79,7 +86,8 @@ async function waitFor(test,seconds,message){
   }while(Date.now()<end);
   fail(message);
 }
-export async function startStack(token,{run=docker,p=ports,log=record,store,worker,reuseOnly=false}={}){
+export async function startStack(token,{run=docker,p=ports,log=record,store,worker,reuseOnly=false,
+  providerMode, makeProvider}={}){
   checkToken(token);
   let factory,studio,owned;
   async function close(){
@@ -107,6 +115,9 @@ export async function startStack(token,{run=docker,p=ports,log=record,store,work
       const s=state[name];
       if(typeof s==="string" && !["ok","arrêté"].includes(s))fail(name+" port "+port+" — "+s+". Vérifiez le service existant.");
     }
+    if(providerMode && state.factory!=="arrêté" && state.factory.providerMode!==providerMode)
+      fail("Fournisseur Factory différent du mode demandé. Arrêtez la Factory active, puis relancez.");
+    const provider=state.factory==="arrêté"?makeProvider?.():undefined;
     if(reuseOnly && !state.container.running)fail("n8n déjà actif requis.");
     if(!state.container.docker){
       const child=spawn(join(desktop,"Docker Desktop.exe"),[],{windowsHide:true,detached:true,stdio:"ignore"});
@@ -131,8 +142,8 @@ export async function startStack(token,{run=docker,p=ports,log=record,store,work
     if(!await localMapping(run,c.id))fail("Vérifiez le port local 5678 de n8n.");
     await waitFor(async()=>await probe("n8n",p.n8n)==="ok",60,"n8n ne répond pas sur 5678.");
     log("n8n",owned?"démarrage":"réutilisé");
-    if(state.factory==="arrêté")factory=await startFactory({token,port:p.factory,store,worker});
-    log("factory",factory?"démarrage mock":"réutilisée");
+    if(state.factory==="arrêté")factory=await startFactory({token,port:p.factory,store,worker,provider});
+    log("factory",factory?(provider?.mode==="openai"?"démarrage openai":"démarrage mock"):"réutilisée");
     if(state.studio==="arrêté"){
       studio=await createServer({configFile:false,envFile:false,logLevel:"silent",server:{host,port:p.studio,strictPort:true}});
       await studio.listen();

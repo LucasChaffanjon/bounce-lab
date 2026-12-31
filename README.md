@@ -2,7 +2,7 @@
 
 ## V2.11 — démarrage Windows
 
-Dans PowerShell, depuis le projet, copiez le token Factory déjà utilisé dans n8n, puis lancez `npm run token:save`. Tapez uniquement **OUI** pour autoriser la lecture du presse-papiers. Videz ensuite le presse-papiers et son historique. Windows protège le fichier par DPAPI pour votre compte. Utilisez `npm.cmd` si la politique PowerShell bloque `npm.ps1`.
+Dans PowerShell, depuis le projet, lancez `npm.cmd run token:save` si le token Factory est absent ou doit être remplacé. Saisissez le token utilisé dans n8n à l’invite masquée et validez avec Entrée. Échap annule. Windows protège le fichier par DPAPI pour votre compte.
 
 Au premier passage, attendez la fin des travaux puis fermez avec Ctrl+C l’ancienne Factory dans son terminal. Le nouveau lanceur vérifie son identité avant toute authentification.
 
@@ -40,7 +40,7 @@ $ranking = Send-BounceJson 'vault/rank' @{run=$run.id}
 $ranking.items | Format-Table id,family,seed,clarity
 ```
 
-Choisir ensuite un identifiant et suivre la procédure V2.9. Dans n8n, garder les workflows existants. Pour Seed Discovery, régler le corps JSON de Découvrir sur `{"game":"infection-mobile","profile":"dynamic","preset":"advanced","count":1200}` ou remplacer dynamic par suspense pour une recherche classique. Pour Editorial Production, filtrer Classement V2 avec `{"family":"v2-4-d0"}` pour la gravité ou `{"family":"v2-4-d1"}` pour vitesse et restitution. Les deux workflows restent manuels et utilisent le même credential. Ne pas contourner les refus de diversité.
+Choisir ensuite un identifiant et suivre la procédure V2.9. Dans n8n, garder les workflows existants. Pour Seed Discovery, régler le corps JSON de Découvrir sur `{"game":"infection-mobile","profile":"dynamic","preset":"advanced","count":1200}` ou remplacer dynamic par suspense pour une recherche classique. Pour Editorial Production, filtrer **Proposition créative** avec `{"family":"v2-4-d0"}` pour la gravité ou `{"family":"v2-4-d1"}` pour vitesse et restitution. Les deux workflows restent manuels et utilisent le même credential. Ne pas contourner les refus de diversité.
 
 Lancer `npm.cmd run test:dynamic` puis, pour reproduire l’étude isolée, `npm.cmd run test:dynamic:render`. Cette seconde commande cherche 6 800 seeds sur une base neuve et peut produire cinq MP4. Elle conserve les réservations existantes et saute les candidats indisponibles.
 
@@ -74,7 +74,7 @@ if ($job.status -ne 'completed' -or !$job.result.verified -or !$job.result.fully
 $job.result
 ```
 
-Dans n8n, importer [Editorial Production](workflows/bounce-lab-editorial-production.json) et associer les quatre nœuds HTTP au credential Header Auth **Bounce Lab Factory**. Conserver le déclencheur manuel. Le nœud Classement V2 accepte un objet vide ou un filtre, par exemple `{"family":"v2-4"}`. Le nœud Direction accepte le thème. Une exécution réussie produit un MP4 local et retourne ses métadonnées. Le workflow Seed Discovery reste indépendant.
+Dans n8n, importer [Editorial Production](workflows/bounce-lab-editorial-production.json) et associer les cinq nœuds HTTP au credential Header Auth **Bounce Lab Factory**. Conserver le déclencheur manuel. Le nœud **Proposition créative** accepte un objet vide ou des filtres `game`, `family` et `profile`, par exemple `{"family":"v2-4"}`. Classement V2 applique le jeu, la famille et le profil proposés. Direction applique le concept au titre et le thème à la présentation. Une exécution réussie produit un MP4 local et retourne ses métadonnées. Le workflow Seed Discovery reste indépendant.
 
 Exécuter `npm.cmd run test:editorial` pour les tests et `npm.cmd run test:editorial:render` pour les rendus comparatifs dans une base de test séparée. Les candidats déjà réservés ne sont pas rendus une seconde fois.
 
@@ -337,40 +337,46 @@ Le fournisseur choisit dans ce vocabulaire fermé. Le serveur vérifie les valeu
 - 502 indique un fournisseur indisponible ou une réponse incomplète. Vérifier l’accès au modèle et sa compatibilité Structured Outputs. 503 peut signaler une clé, une base ou un compteur indisponible. 504 indique un timeout. Restaurer une base endommagée depuis une sauvegarde fiable. Ne pas supprimer le compteur pour débloquer les appels.
 - En cas de port occupé, vérifier le terminal de Factory. Un GET /health réussi sur l’ancien service ne confirme pas la disponibilité de la nouvelle route. Dans Docker, utiliser `http://host.docker.internal:8787` et conserver l’écoute Windows sur 127.0.0.1.
 
-### Activation facultative d’OpenAI et budget
+### V2.12 — Activation facultative d’OpenAI et budget
 
-Le mock est le défaut, même en présence d’une clé. Le SDK officiel utilise la [Responses API](https://developers.openai.com/api/docs/quickstart) et les [sorties structurées strictes](https://developers.openai.com/api/docs/guides/structured-outputs), sans outils, avec `store: false`. Aucun texte libre de l’appelant ou du modèle ne devient une commande, une URL, une légende ou un chemin. Le fournisseur reçoit les options du menu local. L’activation entraîne des appels potentiellement facturés pour **chaque** demande authentifiée, y compris en mode test.
+Le mock est le défaut, même en présence d’une clé. Le SDK officiel utilise la Responses API et les sorties structurées strictes, sans outils, avec `store: false`. En mode OpenAI, les demandes authentifiées de proposition ou de plan peuvent être facturées, y compris en mode test. Le statut se consulte localement. [Responses API](https://developers.openai.com/api/docs/quickstart) · [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
-Avant la première activation seulement, exécuter `npm.cmd run creative:init` pour créer le compteur payant local. Cette opération hors ligne refuse de réinitialiser un compteur existant. Vérifier les [modèles disponibles](https://developers.openai.com/api/docs/models), les [tarifs GPT‑6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) et le budget côté fournisseur. Dans un terminal dédié, après avoir défini le jeton Factory, utiliser uniquement si l’on veut autoriser la facturation.
+En mode OpenAI, `POST /creative/direction` propose un concept, un triplet jeu/famille/profil et un thème parmi des choix fermés. Le menu utilise les familles prêtes et compatibles de la Seed Vault, les priorités locales et les configurations statiques ou dynamiques déjà validées. Il transmet des résumés de familles. Le classement V2, le rejeu, la réservation et les vérifications de conclusion restent locaux. Une famille devenue indisponible interrompt le workflow. Les légendes et événements visibles restent définis par le Director local. En mode mock, le workflow utilise les filtres manuels et la direction locale habituelle.
+
+Depuis la racine du dépôt sous PowerShell, lancer `npm.cmd run openai:key:save` et saisir la clé à l’invite masquée. Échap annule. La clé est protégée par DPAPI dans `%LOCALAPPDATA%\BounceLab\openai.dpapi`. Le lanceur déchiffre ce fichier pour Factory lorsque le mode OpenAI est demandé. Exécuter `npm.cmd run creative:init` une seule fois si le registre payant n’a jamais été initialisé.
 
 ```powershell
+npm.cmd run stop:all
 $env:BOUNCE_AI_PROVIDER = 'openai'
-$key = Read-Host "Clé OpenAI" -AsSecureString
-$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $key).Password
-$key.Dispose()
-try {
-    npm.cmd run factory
-} finally {
-    Remove-Item Env:OPENAI_API_KEY,Env:BOUNCE_AI_PROVIDER,Env:BOUNCE_LAB_API_TOKEN -ErrorAction SilentlyContinue
-}
+npm.cmd run start:all
+npm.cmd run status:all
+```
+
+Le statut affiche le fournisseur, le modèle et les quotas UTC. Pour autoriser **un seul appel potentiellement facturé**, lancer `npm.cmd run openai:probe` après vérification du statut. La commande affiche une proposition validée, avec zéro relance et sans réserver de candidat, lancer de recherche ni produire de vidéo. Pour revenir au mock, attendre la fin des exécutions n8n et des travaux en cours.
+
+```powershell
+npm.cmd run stop:all
+Remove-Item Env:BOUNCE_AI_PROVIDER -ErrorAction SilentlyContinue
+npm.cmd run start:all
+npm.cmd run status:all
 ```
 
 | Variable | Défaut et unité |
 |---|---|
 | BOUNCE_AI_PROVIDER | mock ou openai, au démarrage uniquement |
-| OPENAI_API_KEY | absente, requise pour OpenAI uniquement |
+| OPENAI_API_KEY | facultative avec DPAPI, lue par le lancement direct `npm.cmd run factory` |
 | BOUNCE_AI_MODEL | gpt-6-luna |
-| BOUNCE_AI_DAILY / BOUNCE_AI_MONTHLY | 10 / 300 tentatives, calendrier UTC |
-| BOUNCE_AI_BUDGET_USD | 5 USD par mois pour cet agent, 0 bloque les appels |
+| BOUNCE_AI_DAILY / BOUNCE_AI_MONTHLY | plafonds locaux de 10 / 300 tentatives, calendrier UTC |
+| BOUNCE_AI_BUDGET_USD | plafond local de 5 USD estimés par mois, 0 bloque les appels |
 | BOUNCE_AI_INPUT_BYTES | 24 576 octets pour la requête sérialisée avec schéma, maximum 32 768 |
 | BOUNCE_AI_OUTPUT_TOKENS | 1 024, maximum 4 096 |
 | BOUNCE_AI_TIMEOUT_MS | 30 000 par tentative, maximum 90 000 |
-| BOUNCE_AI_RETRIES | 1 tentative supplémentaire sur erreur transitoire, de 0 à 2 |
+| BOUNCE_AI_RETRIES | pour les plans historiques, 1 tentative supplémentaire sur erreur transitoire, de 0 à 2 |
 | BOUNCE_AI_INPUT_USD / BOUNCE_AI_OUTPUT_USD | 0.10 / 0.50 USD par million de tokens pour Luna, les deux tarifs sont obligatoires pour tout autre modèle |
 
 Chaque tentative réserve un appel et un montant avant le réseau dans une transaction SQLite exclusive en écriture. Les reprises du SDK sont désactivées. Réservation indicative sur la limite d’octets plus 1 024 tokens de marge et la sortie maximale. Les tokens d’entrée et sortie déclarés ajustent ensuite l’estimation. En l’absence d’usage exploitable, la réservation reste décomptée jusqu’à la fin du mois UTC. Un compteur absent, incohérent ou illisible bloque les appels. Ne pas partager plusieurs copies de la base pour un même budget.
 
-Au tarif standard indiqué, 5 000 tokens d’entrée et 500 de sortie coûtent environ 0,00075 USD, soit 0,225 USD pour 300 tentatives de ce type. Ce calcul illustratif ignore remises de cache, suppléments et variations tarifaires. **L’estimation locale ne garantit pas la facture du fournisseur.** Contrôler également la consommation du projet OpenAI.
+Au tarif standard indiqué, 5 000 tokens d’entrée et 500 de sortie coûtent environ 0,00075 USD, soit 0,225 USD pour 300 tentatives de ce type. Le plafond porte sur l’estimation de cet agent. Consulter la consommation du projet OpenAI pour la facturation réelle. [Tarifs GPT‑6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 
 ### Vérifications de l’agent
 

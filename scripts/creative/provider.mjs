@@ -13,8 +13,8 @@ export function policyFrom(env) {
   };
   return {
     model,
-    daily: number("DAILY", 10, 0, 1000), monthly: number("MONTHLY", 300, 0, 30000),
-    budget: number("BUDGET_USD", 5, 0, 1000, false),
+    daily: number("DAILY", 10, 0, 10), monthly: number("MONTHLY", 300, 0, 300),
+    budget: number("BUDGET_USD", 5, 0, 5, false),
     inputBytes: number("INPUT_BYTES", 24576, 1024, 32768),
     outputTokens: number("OUTPUT_TOKENS", 1024, 128, 4096),
     timeout: number("TIMEOUT_MS", 30000, 1000, 90000),
@@ -24,21 +24,14 @@ export function policyFrom(env) {
   };
 }
 
-function request(menu, policy) {
-  const values = choices(menu);
+function request({ values, input, instructions, name }, policy) {
   const properties = Object.fromEntries(Object.entries(values).map(([k, list]) =>
     [k, { type: typeof list[0], enum: list }]));
-  const input = menu.options.map(({ config: c, scene, colors, difficulty }) => ({
-    seed: c.seed, jeu: c.game, scene, difficulty, colors, physics: c.physics, partition: c.rhythmTrack,
-  }));
   const payload = {
     model: policy.model, store: false, max_output_tokens: policy.outputTokens,
-    instructions: "Compose un concept vidéo vertical original de " + menu.options[0].config.duration +
-      " s en Full HD 30 FPS. Choisis une seule configuration par sa seed et une couleur de cette option. " +
-      "Privilégie lisibilité et variété. Associe un titre et une ambiance, un défi visuel adapté, " +
-      "les traînées et un timbre pour les impacts ou la partition. off coupe le son.",
+    instructions,
     input: JSON.stringify(input),
-    text: { format: { type: "json_schema", name: "creative_decision", strict: true,
+    text: { format: { type: "json_schema", name, strict: true,
       schema: { type: "object", properties, additionalProperties: false, required: Object.keys(values) } } },
   };
   if (Buffer.byteLength(JSON.stringify(payload)) > policy.inputBytes) throw httpError(413, "Entrée IA trop grande");
@@ -64,7 +57,7 @@ function cost(policy, input, output) {
 // No process.env default here. Only the Factory entry point opts into real calls.
 export function createProvider(env = {}, transport = globalThis.fetch) {
   const name = env.BOUNCE_AI_PROVIDER ?? "mock";
-  if (name === "mock") return { name, choose: mock };
+  if (name === "mock") return { name, mode: name, choose: mock };
   if (name !== "openai") throw Error("Fournisseur IA non autorisé");
   const policy = policyFrom(env);
   const apiKey = env.OPENAI_API_KEY?.trim();
@@ -75,34 +68,51 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
       return transport(url, { ...opts, redirect: "error" });
     },
   });
-  return {
-    name: policy.model,
-    async choose(menu, store, signal) {
-      if (!client) throw httpError(503, "OPENAI_API_KEY manquante");
-      const payload = request(menu, policy);
-      // Conservative token estimate including schema and envelope. Retain the
-      // whole reservation after errors without usage, including interruptions.
-      const maximum = cost(policy, policy.inputBytes + 1024, policy.outputTokens);
-      for (let attempt = 0; attempt <= policy.retries; attempt++) {
-        signal.throwIfAborted();
-        const id = store.reserve(policy, maximum);
-        let response;
-        const timer = AbortSignal.timeout(policy.timeout);
-        try {
-          response = await client.responses.create(payload, { signal: AbortSignal.any([timer, signal]) });
-        } catch (e) {
-          if (signal.aborted) throw httpError(503, "Arrêt du service");
-          const timedOut = timer.aborted || e.name === "APIConnectionTimeoutError" || e.status === 408;
-          if (attempt < policy.retries && (timedOut || e.status === 429 || e.status >= 500 ||
-              e.name === "APIConnectionError")) continue;
-          throw timedOut ? httpError(504, "Délai IA dépassé") : httpError(502, "Fournisseur IA indisponible");
-        }
-        const { input_tokens: input, output_tokens: output } = response.usage ?? {};
-        if ([input, output].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000) && input > 0) {
-          store.settle(id, input, output, cost(policy, input, output));
-        }
-        return parse(response);
+  async function complete(spec, store, signal, retries) {
+    if (!client) throw httpError(503, "OPENAI_API_KEY manquante");
+    const payload = request(spec, policy);
+    // Conservative token estimate including schema and envelope. Retain the
+    // whole reservation after errors without usage, including interruptions.
+    const maximum = cost(policy, policy.inputBytes + 1024, policy.outputTokens);
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      signal.throwIfAborted();
+      const id = store.reserve(policy, maximum);
+      let response;
+      const timer = AbortSignal.timeout(policy.timeout);
+      try {
+        response = await client.responses.create(payload, { signal: AbortSignal.any([timer, signal]) });
+      } catch (e) {
+        if (signal.aborted) throw httpError(503, "Arrêt du service");
+        const timedOut = timer.aborted || e.name === "APIConnectionTimeoutError" || e.status === 408;
+        if (attempt < retries && (timedOut || e.status === 429 || e.status >= 500 ||
+            e.name === "APIConnectionError")) continue;
+        throw timedOut ? httpError(504, "Délai IA dépassé") : httpError(502, "Fournisseur IA indisponible");
       }
+      const { input_tokens: input, output_tokens: output } = response.usage ?? {};
+      if ([input, output].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000) && input > 0) {
+        store.settle(id, input, output, cost(policy, input, output));
+      }
+      return parse(response);
+    }
+  }
+  return {
+    name: policy.model, mode: name,
+    status(store) {
+      const limits = { daily: policy.daily, monthly: policy.monthly, budgetUsd: policy.budget };
+      try { return { limits, usage: store.checkedUsage() }; }
+      catch { return { limits, usage: null }; }
     },
+    choose(menu, store, signal) {
+      return complete({ name: "creative_decision", values: choices(menu),
+        instructions: "Compose un concept vidéo vertical original de " + menu.options[0].config.duration +
+          " s en Full HD 30 FPS. Choisis une seule configuration par sa seed et une couleur de cette option. " +
+          "Privilégie lisibilité et variété. Associe un titre et une ambiance, un défi visuel adapté, " +
+          "les traînées et un timbre pour les impacts ou la partition. off coupe le son.",
+        input: menu.options.map(({ config: c, scene, colors, difficulty }) => ({
+          seed: c.seed, jeu: c.game, scene, difficulty, colors, physics: c.physics, partition: c.rhythmTrack,
+        })),
+      }, store, signal, policy.retries);
+    },
+    direction: (spec, store, signal) => complete(spec, store, signal, 0),
   };
 }

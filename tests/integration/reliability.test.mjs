@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {readFile,readdir,mkdtemp} from "node:fs/promises";
+import {readFile,readdir,mkdtemp,rmdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {produce} from "../../scripts/production.mjs";
@@ -56,16 +56,19 @@ test("n8n simulé — seul le conteneur lancé par la session est arrêté",asyn
 
 test("DPAPI Windows — rotation, refus, suppression", {skip:process.platform!=="win32"},async()=>{
   const dir=await mkdtemp(join(tmpdir(),"dpapi-"));
-  const store=credentials(dir);
-  assert.throws(()=>store.save("invalid"));
-  for(let i=0;i<2;i++){
-    const token=randomUUID();
-    store.save(token);
-    assert.ok(store.read()===token);
-    assert.ok(!(await readFile(join(dir,"factory.dpapi"),"utf8")).includes(token));
+  for (const name of ["factory", "openai"]) {
+    const store=credentials(dir,name);
+    assert.throws(()=>store.save("invalid"));
+    for(let i=0;i<2;i++){
+      const token=(name==="openai"?"sk-test-":"")+randomUUID();
+      store.save(token);
+      assert.ok(store.read()===token);
+      assert.ok(!(await readFile(join(dir,name+".dpapi"),"utf8")).includes(token));
+    }
+    store.remove();
+    assert.equal(store.read(),undefined);
   }
-  store.remove();
-  assert.equal(store.read(),undefined);
+  await rmdir(dir);
 });
 
 test("double lancement, conflit, arrêt sélectif, statut sans fuite",async t=>{
@@ -89,7 +92,9 @@ test("double lancement, conflit, arrêt sélectif, statut sans fuite",async t=>{
     await reused.close();
     const state=await inspect(token,run,p);
     assert.equal(state.studio,"ok");
-    assert.deepEqual(state.factory,{jobs:0,plans:0,searches:0,available:0,provider:"mock"});
+    assert.deepEqual(state.factory,{jobs:0,plans:0,searches:0,available:0,provider:"mock",providerMode:"mock"});
+    await assert.rejects(startStack(token,{...options,providerMode:"openai",makeProvider:assert.fail}),
+      /Fournisseur Factory différent/);
     assert.ok(!JSON.stringify([display(state,token),logs]).includes(token));
     await assert.rejects(startStack(randomUUID(),options),/token incompatible/);
     const url="http://127.0.0.1:"+p.factory;

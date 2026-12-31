@@ -7,7 +7,8 @@ import { search, settings } from "./search.mjs";
 import { evaluate } from "./quality.mjs";
 import { select } from "./service.mjs";
 import { inspect, scoreV2 } from "./insights.mjs";
-import { direct } from "./director.mjs";
+import { concepts, direct } from "./director.mjs";
+import { gamesEN } from "../../src/core/outcome.js";
 
 async function execute(data, vault, run, signal) {
   const o = run.options;
@@ -84,8 +85,7 @@ export function discoveryService(data, store, otherBusy = () => false) {
   function compatible(row) {
     if (row.engine !== data.engineVersion || row.revision !== revision) throw httpError(409,"Version obsolète");
   }
-  function diverse(row, policy) {
-    const recent = vault.history().slice(0,2);
+  function diverse(row, policy, recent = vault.history().slice(0,2)) {
     return recent.length < 2 || !(
       (policy.requested === "auto" && recent.every(p => p.profile === row.profile)) ||
       (["auto","infection","infection-mobile"].includes(policy.requestedGame) && recent.every(p => p.game === row.game))
@@ -135,6 +135,28 @@ export function discoveryService(data, store, otherBusy = () => false) {
       active?.controller.abort();
       await active?.done.catch(() => {});
     },
+    directionFamilies() {
+      check();
+      const recent = vault.history().slice(0, 2);
+      const groups = new Map();
+      const runs = new Map();
+      for (const row of vault.families(data.engineVersion)) {
+        if (!data.games.some(g => g.id === row.game)) continue;
+        if (!runs.has(row.run)) runs.set(row.run, get(row.run));
+        const run = runs.get(row.run);
+        if (run.status !== "completed" || !diverse(row, run.options.decision, recent)) continue;
+        const physics = run.options.strata.find(s => s.id === row.family)?.config.physics;
+        if (!physics) continue;
+        const { game, family, profile, available } = row;
+        const key = JSON.stringify([game, family, profile]);
+        const option = groups.get(key);
+        if (option) option.available += available;
+        else groups.set(key, { game, family, profile, available, count: physics.count,
+          speed: physics.speed, collisions: physics.collisions,
+          effects: physics.schedule?.events.map(event => event.type) });
+      }
+      return [...groups.values()];
+    },
     rank(input) {
       check();
       if (!input || Object.getPrototypeOf(input)!==Object.prototype ||
@@ -143,7 +165,7 @@ export function discoveryService(data, store, otherBusy = () => false) {
       }
       const items=[];
       const { weights, ...filters }=input;
-      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true)) {
+      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true,data.engineVersion)) {
         if (!diverse(row,get(row.run).options.decision)) continue;
         const { score, insights }=this.rescore(row.id,{ weights });
         items.push({ id:row.id, family:row.family, game:row.game, seed:row.seed, score, clarity:insights.clarity.value });
@@ -189,7 +211,14 @@ export function discoveryService(data, store, otherBusy = () => false) {
         rarity: row.rarity, reference: row.reference, suspense: row.suspense, revision });
       if (editorial !== undefined) {
         if (!editorial || Object.getPrototypeOf(editorial)!==Object.prototype ||
-            Object.keys(editorial).some(k=>!["theme","weights"].includes(k))) throw httpError(422,"Options de présentation invalides");
+            Object.keys(editorial).some(k=>!["theme","weights","concept"].includes(k)) ||
+            (editorial.concept !== undefined && (typeof editorial.concept !== "string" ||
+              !Object.hasOwn(concepts, editorial.concept)))) throw httpError(422,"Options de présentation invalides");
+        if (editorial.concept) {
+          plan.name = concepts[editorial.concept] + " · " + gamesEN[plan.game];
+          plan.tiktok.title = plan.name;
+          plan.selection.editorialConcept = editorial.concept;
+        }
         const { insights, score } = this.rescore(id,{ weights:editorial.weights });
         const presentation = direct(plan,insights,score,editorial.theme);
         Object.assign(plan.selection,{ presentation, scoreV2:score, scoreVersion:2 });

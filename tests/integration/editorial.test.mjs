@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { runInNewContext } from "node:vm";
 import { catalog,startFactory } from "../../scripts/factory-api.mjs";
 import { createStore } from "../../scripts/creative/store.mjs";
+import { createProvider } from "../../scripts/creative/provider.mjs";
 import { discoveryService } from "../../scripts/intelligence/discovery.mjs";
 import { options } from "../../scripts/intelligence/editorial.mjs";
 import { evaluate } from "../../scripts/intelligence/quality.mjs";
@@ -97,6 +99,9 @@ test("Factory, recalcul sans écraser V1, réservation et état après panne",as
     return r;
   }
   await send("/vault/rank",{command:"x"},422);
+  assert.deepEqual(await send("/creative/direction", {game:"triangles"}), {
+    provider:"mock", filters:{game:"triangles"}, presentation:{},
+  });
   const {items}=await send("/vault/rank");
   const id=items[0].id, route="/vault/"+id;
   const before=store.vault.candidate(id);
@@ -123,4 +128,90 @@ test("workflow manuel et contrôle du résultat",async()=>{
     if (n.type.endsWith(".if")) assert.equal(w.connections[n.name].main.length,2);
     for(const edge of w.connections[n.name]?.main.flat()??[]) assert.ok(w.nodes.some(m=>m.name===edge.node));
   }
+});
+
+test("les expressions n8n appliquent la décision Luna simulée à un candidat dynamique rejoué", async t => {
+  const store = createStore(":memory:");
+  const token = randomBytes(32).toString("hex");
+  function add(game, profile, family, prefix, index) {
+    const o = options(data, { game, profile, seed: prefix });
+    const seed = prefix + "-" + family + "-" + index;
+    const config = { ...o.strata.find(s => s.id === family).config, seed };
+    const best = evaluate(data, config, settings({}, seed), []);
+    assert.ok(!best.reason, best.reason);
+    const run = { id: prefix, options: o, batch: { family }, engine: data.engineVersion,
+      revision: "009a-1", completed: 1 };
+    store.vault.start(run);
+    store.vault.checkpoint(run, [{ ...best, index }]);
+    store.vault.finish(run);
+    assert.equal(run.eligible, 1);
+    return best;
+  }
+  add("triangles", "classic", "triangles-light", "smoke-triangles", 0);
+  const dynamic = add("infection-mobile", "dynamic", "v2-4-d0", "events", 39);
+  let attempts = 0;
+  let response = "ok";
+  const provider = createProvider({ BOUNCE_AI_PROVIDER: "openai", OPENAI_API_KEY: "synthetic" }, async (_, request) => {
+    attempts++;
+    const payload = JSON.parse(request.body);
+    assert.equal(payload.model, "gpt-6-luna");
+    assert.equal(payload.text.format.strict, true);
+    assert.equal(payload.text.format.schema.additionalProperties, false);
+    const { options, priorities } = JSON.parse(payload.input);
+    assert.ok(priorities.infection > priorities.triangles);
+    assert.deepEqual(options.map(o => o.profile).sort(), ["classic", "dynamic"]);
+    assert.ok(!payload.input.includes(dynamic.config.seed));
+    const option = options.find(o => o.profile === "dynamic");
+    assert.deepEqual(option.effects, ["gravity"]);
+    if (response === "error") return Response.json({ error: { message: "simulated" } }, { status: 500 });
+    const value = { option: response === "invalid" ? "outside-menu" : option.id, concept: "pressure", theme: "plum" };
+    return Response.json({ object: "response", status: "completed", usage: { input_tokens: 500, output_tokens: 100 },
+      output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+  });
+  const service = await startFactory({ token, port: 0, store, provider, worker: assert.fail });
+  t.after(async () => { await service.close(); store.close(); });
+  async function send(path, body, expected = 200) {
+    const res = await fetch("http://127.0.0.1:" + service.port + path, {
+      method: body === undefined ? "GET" : "POST", body,
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    });
+    const result = await res.json();
+    assert.equal(res.status, expected, result.error);
+    return result;
+  }
+  const flow = JSON.parse(await readFile("workflows/bounce-lab-editorial-production.json", "utf8"));
+  const node = name => flow.nodes.find(n => n.name === name).parameters;
+  const route = name => new URL(node(name).url).pathname;
+  const expression = (value, context) => runInNewContext(value.slice(3, -2).trim(), context);
+  const proposalNode = "Proposition créative";
+  assert.equal((await send("/status")).quota.usage, null);
+  await send(route(proposalNode), node(proposalNode).jsonBody, 503);
+  assert.equal(attempts, 0);
+  store.initialize();
+  response = "error";
+  await send(route(proposalNode), node(proposalNode).jsonBody, 502);
+  assert.equal(attempts, 1);
+  response = "invalid";
+  await send(route(proposalNode), node(proposalNode).jsonBody, 422);
+  response = "ok";
+  const proposal = await send(route(proposalNode), node(proposalNode).jsonBody);
+  assert.equal(attempts, 3);
+  assert.equal(store.checkedUsage().calls, 3);
+  assert.equal(store.vault.available(), 2);
+  const ranked = await send(route("Classement V2"), expression(node("Classement V2").jsonBody, { $json: proposal }));
+  assert.equal(ranked.items.length, 1);
+  assert.equal(ranked.items[0].seed, dynamic.config.seed);
+  assert.equal(ranked.items[0].score.version, 2);
+  const directionRoute = node("Direction").url.split(":8787")[1].replace(/{{(.+?)}}/, (_, code) =>
+    runInNewContext(code.trim(), { $json: ranked }));
+  const result = await send(directionRoute, expression(node("Direction").jsonBody, {
+    $: name => ({ first: () => { assert.equal(name, proposalNode); return { json: proposal }; } }),
+  }));
+  assert.equal(result.tiktok.title, "Under Pressure · Color Infection II");
+  assert.equal(result.selection.presentation.theme, "plum");
+  assert.equal(result.selection.profile, "dynamic");
+  assert.deepEqual(result.config, dynamic.config);
+  assert.deepEqual(result.selection.applied, dynamic.telemetry.applied);
+  assert.deepEqual(result.selection.end, dynamic.telemetry.end);
+  assert.equal(expression(node("Créer le travail").jsonBody, { $json: result }), JSON.stringify(result.config));
 });

@@ -69,6 +69,19 @@ export function createStore(file) {
     return { day, month, ...result, estimatedUsd: result.estimated / 1e9, reservedUsd: result.reserved / 1e9 };
   }
 
+  function checkedUsage(now = new Date()) {
+    try {
+      const { rows, attempts } = db.prepare("SELECT count(*) rows, max(attempts) attempts FROM ledger").get();
+      const { n, last } = db.prepare("SELECT count(*) n, max(day) last FROM calls").get();
+      const u = usage(now);
+      if (rows !== 1 || n !== attempts || last > u.day ||
+          ![n, u.today, u.calls, u.estimated, u.reserved].every(n => Number.isSafeInteger(n) && n >= 0)) {
+        throw unavailable();
+      }
+      return u;
+    } catch { throw unavailable(); }
+  }
+
   return {
     vault,
     recover() {
@@ -93,17 +106,15 @@ export function createStore(file) {
       db.prepare("INSERT INTO factory_jobs VALUES(?,?,?,?)").run(job.id,job.status,JSON.stringify(config),JSON.stringify(job));
     },
     close: () => db.close(),
-    usage,
+    usage, checkedUsage,
     // Creation of the paid ledger requires a separate, local operator action.
     initialize() {
       transaction(() => db.exec("CREATE TABLE ledger (attempts INTEGER NOT NULL) STRICT; INSERT INTO ledger VALUES (0)"));
     },
     reserve(policy, amount, now = new Date()) {
       return transaction(() => {
-        const { attempts } = db.prepare("SELECT attempts FROM ledger").get();
-        const { n, last } = db.prepare("SELECT count(*) n, max(day) last FROM calls").get();
-        const u = usage(now);
-        if (n !== attempts || last > u.day || !Number.isSafeInteger(amount) || amount <= 0) throw unavailable();
+        const u = checkedUsage(now);
+        if (!Number.isSafeInteger(amount) || amount <= 0) throw unavailable();
         if (u.today >= policy.daily || u.calls >= policy.monthly ||
             u.estimated + u.reserved + amount > Math.floor(policy.budget * 1e9)) {
           throw httpError(429, "Quota IA ou budget mensuel atteint");

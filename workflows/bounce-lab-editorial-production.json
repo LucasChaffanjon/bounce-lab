@@ -1,5 +1,5 @@
 {
-  "name": "Bounce Lab — Direction éditoriale V2.9",
+  "name": "Bounce Lab — Direction éditoriale V2.12",
   "nodes": [
     {
       "id": "009bafca-52cf-4efb-96fe-26cf5eb76200",
@@ -7,10 +7,38 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        -800,
+        -1040,
         0
       ],
       "parameters": {}
+    },
+    {
+      "id": "010bafca-52cf-4efb-96fe-26cf5eb76212",
+      "name": "Proposition créative",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -800,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8787/creative/direction",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 100000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Bounce Lab Factory"
+        }
+      }
     },
     {
       "id": "009bafca-52cf-4efb-96fe-26cf5eb76201",
@@ -32,7 +60,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "{}"
+        "jsonBody": "={{ JSON.stringify($json.filters) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -94,7 +122,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "{}"
+        "jsonBody": "={{ JSON.stringify($('Proposition créative').first().json.presentation) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -434,6 +462,17 @@
   ],
   "connections": {
     "Démarrage manuel": {
+      "main": [
+        [
+          {
+            "node": "Proposition créative",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proposition créative": {
       "main": [
         [
           {

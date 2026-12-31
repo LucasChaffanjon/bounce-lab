@@ -7,6 +7,12 @@ const themes = {
   plum:{ background:"#140c20", highlight:"#412048", accent:"#ffc987", font:"Georgia", glow:6, trails:0.12 },
   cobalt:{ background:"#041422", highlight:"#113b56", accent:"#9feaff", font:"Arial", glow:9, trails:0.55 },
 };
+export const themeNames = Object.freeze(Object.keys(themes));
+export const concepts = Object.freeze({
+  pursuit: "Neon Pursuit",
+  pressure: "Under Pressure",
+  uncertainty: "Until the Last Bounce",
+});
 
 export function direct(plan, insights, score, theme) {
   const { config, selection:{ end, profile } }=plan;

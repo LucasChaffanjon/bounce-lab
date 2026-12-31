@@ -28,6 +28,25 @@ function ledger(t) {
   return store;
 }
 
+test("plafonds Luna de 10 appels par jour, 300 par mois et 5 USD", t => {
+  const store = ledger(t);
+  const policy = policyFrom({});
+  assert.deepEqual([policy.model, policy.daily, policy.monthly, policy.budget],
+    ["gpt-6-luna", 10, 300, 5]);
+  const july = day => new Date(Date.UTC(2026, 6, day));
+  assert.throws(() => store.reserve(policy, 5_000_000_001, july(1)), { status: 429 });
+  for (let day = 1; day <= 30; day++) {
+    for (let call = 0; call < 10; call++) store.reserve(policy, 1, july(day));
+    assert.throws(() => store.reserve(policy, 1, july(day)), { status: 429 });
+  }
+  assert.equal(store.checkedUsage(july(31)).calls, 300);
+  assert.throws(() => store.reserve(policy, 1, july(31)), { status: 429 });
+  store.reserve(policy, 1, new Date("2026-08-01"));
+  for (const [key, value] of [["DAILY", 11], ["MONTHLY", 301], ["BUDGET_USD", 5.01]]) {
+    assert.throws(() => policyFrom({ ["BOUNCE_AI_" + key]: value }));
+  }
+});
+
 test("mock déterministe, 18 jeux réels, séquences différentes et choix propres à chaque mode", t => {
   const store = ledger(t);
   const games = new Set();

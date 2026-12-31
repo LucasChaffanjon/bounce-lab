@@ -7,6 +7,7 @@ import { createQueue, httpError, limits } from "./jobs.mjs";
 import { createProvider } from "./creative/provider.mjs";
 import { openStore } from "./creative/store.mjs";
 import { readRequest, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
+import { proposeDirection } from "./creative/direction.mjs";
 import { createSearchService } from "./intelligence/service.mjs";
 import { discoveryService } from "./intelligence/discovery.mjs";
 
@@ -125,13 +126,26 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
         res.setHeader("WWW-Authenticate", "Bearer");
         throw httpError(401, "Authentification requise");
       }
-      if (method === "GET" && url === "/status") return send(200,{...activity(),provider:provider.name,available:history?.vault.available()??null});
+      if (method === "GET" && url === "/status") return send(200, {
+        ...activity(), provider: provider.name, providerMode: provider.mode ?? "mock",
+        quota: provider.status?.(history), available: history?.vault.available() ?? null,
+      });
       if (method === "GET" && url === "/games") return send(200, data.games);
       if (method === "GET" && url === "/profiles") return send(200, data.profiles);
       if (method === "POST" && url === "/creative/plan") {
         const mode = readRequest(await body(req));
         shutdown.signal.throwIfAborted();
         const task = plan(mode);
+        pending.add(task);
+        try { return send(200, await task); }
+        finally { pending.delete(task); }
+      }
+      if (method === "POST" && url === "/creative/direction") {
+        const text = await body(req);
+        let filters;
+        try { filters = JSON.parse(text); } catch { throw httpError(400, "JSON illisible"); }
+        shutdown.signal.throwIfAborted();
+        const task = proposeDirection(filters, discoveries, provider, history, shutdown.signal);
         pending.add(task);
         try { return send(200, await task); }
         finally { pending.delete(task); }

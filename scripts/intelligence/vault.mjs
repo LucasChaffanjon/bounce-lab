@@ -72,6 +72,9 @@ export function createVault(db, transaction) {
 
   return {
     available: () => db.prepare("SELECT count(*) n"+join+"WHERE "+status+"='ready'").get().n,
+    families: engine => db.prepare(`SELECT v.game,v.family,v.profile,v.run,count(*) available
+      FROM vault v WHERE v.engine=? AND v.revision=? AND v.conceptId IS NULL AND v.merit IS NOT NULL
+      GROUP BY v.game,v.family,v.profile,v.run ORDER BY v.game,v.family,v.profile,v.run`).all(engine, revision),
     history: () => db.prepare(`SELECT game,json_extract(plan,'$.selection.profile') profile FROM plans
       WHERE mode='production' AND status='completed' AND json_extract(plan,'$.selection.preview')=0
       ORDER BY rowid DESC LIMIT 50`).all(),
@@ -115,8 +118,12 @@ export function createVault(db, transaction) {
         save.run(encode(run), run.id);
       });
     },
-    list(params, balanced = false) {
+    list(params, balanced = false, engine) {
       const clauses = [], values = [];
+      if (engine !== undefined) {
+        clauses.push("v.engine=?", "v.revision=?");
+        values.push(engine, revision);
+      }
       for (const [k,v] of params) {
         if (["limit","offset"].includes(k)) continue;
         if (!["game","family","run","profile","status"].includes(k) || v.length > 80) throw httpError(422,"Filtre invalide");

@@ -5,8 +5,8 @@
 Utiliser Node 26, Docker Desktop, le conteneur existant nommé n8n et les outils de rendu déjà installés. Ouvrir PowerShell dans le projet sous le compte habituel. Si PowerShell bloque npm.ps1, utiliser npm.cmd. Aucun changement de politique Windows ou droit administrateur n’est requis.
 
 1. Attendre la fin des travaux et des recherches dans les anciens terminaux. Fermer l’ancienne Factory avec Ctrl+C dans son terminal. Une ancienne version ne connaît ni la preuve d’identité ni le statut protégé.
-2. Copier uniquement le token Factory déjà utilisé par le credential Header Auth de n8n, sans espace, saut de ligne ni préfixe Bearer. Ne jamais le coller dans le terminal, le chat ou le dépôt.
-3. Exécuter `npm.cmd run token:save`. Taper **OUI** puis Entrée. Toute autre réponse annule avant lecture. Vider le presse-papiers et son historique Windows, y compris les éléments épinglés si nécessaire.
+2. Préparer le token Factory déjà utilisé par le credential Header Auth de n8n, sans espace, saut de ligne ni préfixe Bearer.
+3. Exécuter `npm.cmd run token:save`. Depuis V2.12, saisir le token à l’invite masquée, puis valider avec Entrée. Échap annule. Réserver la saisie à cette invite.
 4. Lancer les commandes quotidiennes. Conserver le credential n8n tel quel si la valeur est inchangée.
 
 La validation Factory exige 32 à 256 caractères parmi lettres ASCII, chiffres et . _ ~ + / - avec au moins huit caractères distincts et éventuellement un ou deux signes = finaux. La validation du format ne garantit aucune entropie.
@@ -25,7 +25,7 @@ npm.cmd run stop:all
 
 Le superviseur détaché vérifie les services locaux avant lancement. Docker Desktop est recherché sous LocalAppData puis Program Files. Le lanceur attend la réponse du moteur Docker local avant de démarrer le conteneur existant. Aucun téléchargement, création de volume ou changement de réseau. Le Studio écoute sur http://127.0.0.1:5173, n8n sur http://127.0.0.1:5678 et Factory sur http://127.0.0.1:8787/health. Conserver la liaison du conteneur à 127.0.0.1:5678. Les workflows existants restent manuels.
 
-Le lanceur démarre Factory en mock. Une instance compatible réutilisée conserve son fournisseur. Vérifier la ligne IA avant de lancer un workflow. GET /health reste public. Une réponse HMAC sur un nonce aléatoire permet au lanceur de vérifier que le serveur connaît le token avant GET /status authentifié. Le statut indique les travaux en file ou actifs, les recherches, les plans en cours et les entrées ready de la Seed Vault. Une valeur inconnue n’équivaut pas à zéro.
+Le lanceur démarre Factory en mock par défaut. Depuis V2.12, il vérifie que le fournisseur d’une instance réutilisée correspond au mode demandé. Vérifier la ligne IA avant de lancer un workflow. GET /health reste public. Une réponse HMAC sur un nonce aléatoire permet au lanceur de vérifier que le serveur connaît le token avant GET /status authentifié. Le statut indique les travaux en file ou actifs, les recherches, les plans en cours et les entrées ready de la Seed Vault. Une valeur inconnue n’équivaut pas à zéro.
 
 En cas de conflit, consulter status:all et identifier le propriétaire avec
 ```powershell
@@ -56,4 +56,4 @@ PREFLIGHT_MISMATCH interrompt le travail sans WebM ni MP4. Le diagnostic failure
 - `npm run test:reliability:render` produit trois fichiers Full HD avec des seeds fixes sous renders/mission-010a. Lire preflight.ms et totalMs dans chaque manifeste.
 - Conserver les suites historiques, npm run test:all et npm run build. Les rendus des suites creative et intelligence ajoutent des entrées locales.
 
-Avant d’activer OpenAI, vérifier les quotas, le registre payant et les tarifs, puis prévoir une décision explicite et un essai limité. Le compartiment DPAPI openai est réservé. Le lanceur actuel ne le consulte pas et retire OPENAI_API_KEY de l’environnement avant de démarrer les services.
+Les commandes V2.12 d’enregistrement de la clé, d’activation explicite, de vérification des quotas et d’essai unique figurent dans le [README](../README.md#v212--activation-facultative-dopenai-et-budget).

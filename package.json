@@ -6,6 +6,8 @@
   "scripts": {
     "token:save": "node scripts/stack-cli.mjs save",
     "token:remove": "node scripts/stack-cli.mjs remove",
+    "openai:key:save": "node scripts/stack-cli.mjs save-openai",
+    "openai:probe": "node scripts/stack-cli.mjs probe-openai",
     "start:all": "node scripts/stack-cli.mjs start",
     "stop:all": "node scripts/stack-cli.mjs stop",
     "status:all": "node scripts/stack-cli.mjs status",
