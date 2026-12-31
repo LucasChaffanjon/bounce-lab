@@ -184,6 +184,7 @@ export function discoveryService(data, store, otherBusy = () => false) {
         trails: config.visual.trails }, randomUUID());
       const plan = select(data, draft, run.id, limits, { best, explored: run.completed, valid: run.valid }, false);
       plan.preview = false;
+      if (best.telemetry.applied) plan.selection.applied=best.telemetry.applied;
       Object.assign(plan.selection, { vaultId: id, profile: row.profile, family: row.family,
         rarity: row.rarity, reference: row.reference, suspense: row.suspense, revision });
       if (editorial !== undefined) {

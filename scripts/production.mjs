@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export function verifyOutcome(metadata, selection) {
   if (!selection?.end || metadata.locale !== "en" || !isDeepStrictEqual(metadata.outcome, selection.end) ||
+      !isDeepStrictEqual(metadata.applied,selection.applied) ||
       metadata.resultFrames !== metadata.config.duration * 30 - Math.ceil(selection.end.tick / 4) ||
       metadata.resultFrames < selection.celebration * 30) {
     throw Object.assign(Error("RENDER_OUTCOME_MISMATCH"), { exitCode: 4 });

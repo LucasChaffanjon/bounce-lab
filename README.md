@@ -2,6 +2,32 @@
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## Physique dynamique V2.10
+
+Consulter le [rapport 009C](docs/mission-009c.md) et le [registre local des préférences](examples/editorial-preferences.json). Les calendriers sont facultatifs. Les deux modes Color Infection acceptent la version 1. Le Studio conserve son affichage historique. Les exports utilisent des couleurs sans numéros.
+
+Après démarrage de la Factory et définition de `Send-BounceJson` dans le terminal client comme expliqué en V2.8, choisir une seule demande à la fois.
+
+```powershell
+# V1 à quatre balles, comparaison à trois vitesses
+$request = @{game='infection-fast';profile='classic';preset='extreme';count=5000}
+# Pour lancer la variante dynamique V2 à la place, décommenter cette ligne
+# $request = @{game='infection-mobile';profile='dynamic';preset='advanced';count=1200}
+$run = Send-BounceJson 'discoveries' $request
+do {
+    Start-Sleep -Seconds 5
+    $run = Invoke-RestMethod "$base/discoveries/$($run.id)" -Headers $h
+} while ($run.status -eq 'running')
+if ($run.error) { throw $run.error }
+$run.summary | Format-Table family,tested,valid,eligible
+$ranking = Send-BounceJson 'vault/rank' @{run=$run.id}
+$ranking.items | Format-Table id,family,seed,clarity
+```
+
+Choisir ensuite un identifiant et suivre la procédure V2.9. Dans n8n, garder les workflows existants. Pour Seed Discovery, régler le corps JSON de Découvrir sur `{"game":"infection-mobile","profile":"dynamic","preset":"advanced","count":1200}` ou remplacer dynamic par suspense pour une recherche classique. Pour Editorial Production, filtrer Classement V2 avec `{"family":"v2-4-d0"}` pour la gravité ou `{"family":"v2-4-d1"}` pour vitesse et restitution. Les deux workflows restent manuels et utilisent le même credential. Ne pas contourner les refus de diversité.
+
+Lancer `npm.cmd run test:dynamic` puis, pour reproduire l’étude isolée, `npm.cmd run test:dynamic:render`. Cette seconde commande cherche 6 800 seeds sur une base neuve et peut produire cinq MP4. Elle conserve les réservations existantes et saute les candidats indisponibles.
+
 ## Direction éditoriale locale V2.9
 
 Voir le [rapport, les comparaisons et les limites](docs/mission-009b.md). Conserver le démarrage PowerShell local et la fonction `Send-BounceJson` de la section suivante. Pour rechercher en priorité des V2 à trois, quatre et cinq balles, remplacer le JSON de découverte par `@{game='infection-mobile'; preset='advanced'; count=600; profile='suspense'}`. Les recherches historiques restent disponibles.

@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "priorities": {
+    "infection": 60,
+    "triangles": 5,
+    "hellyeah": 12,
+    "laser": 12,
+    "merge-arena": 11
+  },
+  "references": [
+    {
+      "videoId": "53eee369-9c93-4f05-9f1e-0cde87d4fa9b",
+      "sha256": "6c3ba1f2e0cf0c5370a24e9acfe22e6137afc79ad325a579936b80c9cf0b69b9",
+      "rating": "favorite",
+      "comment": "Vidéo particulièrement appréciée. Motif précis non indiqué.",
+      "profile": null,
+      "style": "HUD historique anglais, arène néon, traînées multicolores",
+      "presentation": null,
+      "creativePlan": {
+        "schemaVersion": 1,
+        "conceptId": "a5d4e189-bccc-4380-bc2d-0515c5d02915",
+        "name": "Reflections at Midnight · Color Infection II",
+        "game": "color-infection-v2",
+        "seed": "lab-production-16-color-infection-v2-a-46",
+        "mode": "production",
+        "objective": "Watch the multicolor trails.",
+        "visualHook": "Which color will take over?",
+        "difficulty": "light",
+        "focusColor": "hsl(0.00 100% 62%)",
+        "expectedHighlight": {
+          "second": 11,
+          "events": 6,
+          "type": "changes"
+        },
+        "progression": "Follow the multicolor trails from the opening move.",
+        "rationale": "Trails highlight each turn.",
+        "config": {
+          "schemaVersion": 1,
+          "game": "color-infection-v2",
+          "seed": "lab-production-16-color-infection-v2-a-46",
+          "duration": 76,
+          "physics": {
+            "count": 8,
+            "gravity": 10,
+            "speed": 0.4,
+            "elasticity": 1,
+            "ballSize": 6,
+            "growth": 12,
+            "rotation": 0.8,
+            "collisions": true
+          },
+          "visual": {
+            "trails": true
+          },
+          "audio": {
+            "audioMode": "bounce",
+            "volume": 0.18,
+            "instrument": "sine",
+            "notes": "",
+            "musicPreset": "custom",
+            "sample": null
+          },
+          "rhythmTrack": null,
+          "export": {
+            "profile": "fullhd30",
+            "width": 1080,
+            "height": 1920,
+            "fps": 30,
+            "videoBitrate": 9000000,
+            "format": "webm",
+            "videoCodec": "vp8",
+            "audioCodec": "opus",
+            "sampleRate": 48000,
+            "audioBitrate": 128000
+          }
+        },
+        "tiktok": {
+          "title": "Reflections at Midnight · Color Infection II",
+          "description": "Which color will take over? Watch the multicolor trails.",
+          "hashtags": [
+            "#BounceLab",
+            "#colorinfectionv2",
+            "#Physics"
+          ]
+        },
+        "preview": false,
+        "requiresSearch": false,
+        "selection": {
+          "searchId": "8b8738fa-1228-4ed7-9a39-4b7ee92976a9",
+          "end": {
+            "tick": 8717,
+            "kind": "infection",
+            "label": "RED WINS!",
+            "winner": 0,
+            "color": "hsl(0.00 100% 62%)"
+          },
+          "score": {
+            "opening": 9.8,
+            "regularity": 17.6,
+            "progress": 20,
+            "suspense": 18.7,
+            "finale": 14.1,
+            "originality": 0.8,
+            "total": 81
+          },
+          "celebration": 3,
+          "explored": 100,
+          "valid": 13,
+          "preview": false,
+          "locale": "en"
+        }
+      }
+    }
+  ]
+}

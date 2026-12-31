@@ -151,5 +151,5 @@ export function observe(e, seconds, emit = () => {}, sample) {
   for (const b of bins) b.distance = Math.round(b.distance);
   return { kind, tick, end, invalid, active, colors, infections, eliminated, switches, changes,
     participants: balls.length, duel: infection ? duelMetrics(samples, end?.winner) : null,
-    impacts: e.impactCount, cells: cells.size, stillTicks: still, quietTicks: quiet, bins };
+    ...(e.timeline && { applied:e.applied }), impacts: e.impactCount, cells: cells.size, stillTicks: still, quietTicks: quiet, bins };
 }

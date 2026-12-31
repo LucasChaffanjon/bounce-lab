@@ -94,6 +94,13 @@
 - Le Director local choisit des événements observés, des légendes anglaises fermées et un thème connu. Aucun appel IA. Tout futur modèle ne pourra proposer que des choix bornés et revérifiés. Garder les couleurs fonctionnelles et les traînées infectieuses. Réserver les effets de présentation au rendu dédié. Vérifier la lisibilité mobile, les effectifs, la chronologie, les marges et la véritable conclusion.
 - Consulter docs/mission-009b.md. Exécuter npm run test:editorial et, pour les vérifications vidéo, npm run test:editorial:render. Ce dernier travaille sur une base d’étude isolée, sans réutiliser les candidats déjà produits. Vérifier les manifestes, les images de contrôle et le workflow manuel bounce-lab-editorial-production.json. Aucun secret, aucune publication.
 
+## Physique dynamique et préférences V2.10
+
+- Préférer une recherche V1 à quatre balles plus approfondie à vitesse 0,3 avant d’envisager une simulation lente. Conserver la V2 à trois à cinq balles autour de 0,3. Favoriser les deux Color Infection et garder Triangle Breaker secondaire. Les priorités dans examples/editorial-preferences.json sont ajustables. Ne pas attribuer une cause précise à une préférence qualitative sans retour explicite.
+- Conserver palettes et annotations anglaises, sans numéros de participants en vidéo. Utiliser PURPLE WINS! à l’écran. Garder les identifiants et libellés historiques dans la télémétrie pour la compatibilité des replays.
+- Lire docs/mission-009c.md. Limiter physics.schedule v1 aux deux Color Infection. Valider avant le premier tick. Aucun changement conditionné par le gagnant, le temps réel ou un tirage supplémentaire. La vitesse multiplie le déplacement, sans modifier la cadence de lecture. Préserver les profils statiques et le calendrier dans les empreintes. Vérifier les valeurs réellement appliquées et la conclusion avant toute publication locale.
+- Lancer npm run test:dynamic et npm run test:dynamic:render. Conserver un diagnostic si Node et le navigateur divergent. Ne pas assouplir les conditions de victoire ou ignorer une divergence.
+
 ## Vérification avant livraison
 
 - Après npm ci, exécuter npm test (Vitest), npm run test:e2e (Playwright) ou npm run test:all (les deux), puis npm run build. Décrire les vérifications réalisées et les contrôles non exécutés.

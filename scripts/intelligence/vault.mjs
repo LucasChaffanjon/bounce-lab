@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { httpError } from "../jobs.mjs";
 import { rarity, merit, revision } from "./editorial.mjs";
 
 const encode = JSON.stringify;
+const fingerprint = config => createHash("sha256").update(encode(config)).digest("hex");
 const conflict = () => { throw httpError(409, "Seed déjà réservée ou version incompatible"); };
 
 export function createVault(db, transaction) {
@@ -21,6 +22,9 @@ export function createVault(db, transaction) {
       merit REAL, candidate TEXT, conceptId TEXT UNIQUE, UNIQUE(game,seed)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS vault_run ON vault(run, family);
+    CREATE TABLE IF NOT EXISTS dynamic_identity (
+      game TEXT, seed TEXT, digest TEXT, PRIMARY KEY(game,seed)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS editorial_scores (
       candidate TEXT, version INTEGER, report TEXT NOT NULL, PRIMARY KEY(candidate,version)
     ) STRICT;
@@ -84,6 +88,9 @@ export function createVault(db, transaction) {
       transaction(() => {
         for (const { index, config, reason, score, telemetry: t } of rows) {
           const { game, seed } = config;
+          if (!reason && config.physics?.schedule) {
+            db.prepare("INSERT INTO dynamic_identity VALUES(?,?,?)").run(game,seed,fingerprint(config));
+          }
           const suspense = score ? Math.round(score.suspense * 50) / 10 : null;
           record.run(run.id, run.batch.family, index, game, seed, t.tick, Number(!!t.end),
             Number(t.stillTicks > 720 || t.quietTicks > 2160), reason ?? null, score?.total ?? null, suspense);
@@ -130,8 +137,12 @@ export function createVault(db, transaction) {
       const row = db.prepare("SELECT v.*,p.jobId,p.result," + status + " status" + join + "WHERE v.id=?").get(id);
       if (!row) throw httpError(404, "Candidat inconnu");
       const { candidate, ...meta } = row;
+      const parsed = JSON.parse(candidate);
+      const identity=db.prepare("SELECT digest FROM dynamic_identity WHERE game=? AND seed=?").get(row.game,row.seed);
+      if ((identity || parsed.config.physics?.schedule) && identity?.digest!==fingerprint(parsed.config)) conflict();
       const report = db.prepare("SELECT report FROM editorial_scores WHERE candidate=? AND version=2").get(id);
-      return { ...describe(meta), ...JSON.parse(candidate), result: JSON.parse(row.result),
+      return { ...describe(meta), ...parsed, result: JSON.parse(row.result),
+        ...(identity && {configSha256:identity.digest}),
         ...(report && { editorial: JSON.parse(report.report) }) };
     },
     reserve(id, plan, writePlan) {

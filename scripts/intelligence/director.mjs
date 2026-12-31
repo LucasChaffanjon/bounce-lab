@@ -1,5 +1,5 @@
 import { httpError } from "../jobs.mjs";
-import { gamesEN } from "../../src/core/outcome.js";
+import { gamesEN, winnerText } from "../../src/core/outcome.js";
 
 // A future provider can choose only a key from this list, never a caption or timestamp.
 const themes = {
@@ -20,6 +20,7 @@ export function direct(plan, insights, score, theme) {
     for (const type of ["comeback","majority","danger"]) {
       for (const e of highlights) {
         if (annotations.filter(a=>a.type===type).length>=2) break;
+        if (config.physics.schedule?.events.some(x=>e.tick>x.start-420 && e.tick<x.end+240)) continue;
         if (e.type!==type || e.tick<600 || e.tick>end.tick-600 ||
             annotations.some(a=>Math.abs(a.tick-e.tick)<960)) continue;
         annotations.push({ ...e, text:labels[type], seconds:e.tick/120, durationTicks:192 });
@@ -32,5 +33,5 @@ export function direct(plan, insights, score, theme) {
     scoreVersion:score.version, title:gamesEN[config.game].toUpperCase(),
     hook:infection ? "WHO WILL WIN?" : gamesEN[config.game].toUpperCase(),
     highlights, annotations:annotations.sort((a,b)=>a.tick-b.tick), finalPhaseTick:end.tick-600,
-    conclusion:{ ...end, seconds:end.tick/120, duration:config.duration-end.tick/120 } };
+    conclusion:{ ...end, display:winnerText(end), seconds:end.tick/120, duration:config.duration-end.tick/120 } };
 }

@@ -286,6 +286,7 @@ export async function renderConfiguration(input, { tracks = [], presets = [], sa
     }
     video.close();
     manifest.outcome = engine.videoOutcome;
+    if (engine.timeline) manifest.applied=engine.applied;
     manifest.resultFrames = resultFrames;
     report("Audio", frames);
 

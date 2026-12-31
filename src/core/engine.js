@@ -1,6 +1,7 @@
 import { createRandom, resolveSeed } from "./random.js";
 import { drawEnglishHud } from "./outcome.js";
 import { backdrop, presentationHud } from "./presentation.js";
+import { physicalStep, drawEffect, compatible } from "./dynamic.js";
 import { W, H, TAU, color, glow, bgGrid } from "./utils.js";
 
 export class Engine {
@@ -66,6 +67,12 @@ export class Engine {
   }
 
   reset(seed = this.seed) {
+    if (this.settings.schedule && (!compatible(this.mode?.id) ||
+        this.settings.schedule.events.some(e=>this.settings[e.type]!==e.from))) delete this.settings.schedule;
+    this.timeline=structuredClone(this.settings.schedule?.events);
+    this.physicsTick=0;
+    this.effect=null;
+    this.applied=[];
     this.videoOutcome = null;
     this.initRandom(seed);
     this.elapsed = 0;
@@ -211,6 +218,17 @@ export class Engine {
   // ==========================================
 
   update(dt) {
+    if (this.timeline) {
+      const base=this.settings;
+      this.settings={...base};
+      try {
+        physicalStep(this);
+        this.integrate(dt);
+      } finally { this.settings=base; }
+    } else this.integrate(dt);
+  }
+
+  integrate(dt) {
     this.elapsed += dt;
 
     this.mode?.preStep?.(this, dt);
@@ -378,7 +396,7 @@ export class Engine {
 
       c.restore();
 
-      if (this.mode?.competitive || (this.presentation && this.mode.id === "triangles")) {
+      if (this.renderLocale !== "en" && this.mode?.competitive) {
         c.fillStyle = "#06101c";
 
         c.font = `bold ${Math.max(this.presentation ? 12 : 10, b.r * 0.8)}px system-ui`;
@@ -396,6 +414,7 @@ export class Engine {
     else if (this.renderLocale === "en") drawEnglishHud(this, c);
     else this.drawStudioHud(c);
 
+    if (this.renderLocale==="en") drawEffect(this,c);
     this.afterRender?.();
     if (this.pendingAudioEvents.length) {
       const events = this.pendingAudioEvents.splice(0);

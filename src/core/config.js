@@ -1,5 +1,6 @@
 import { buildCatalog } from "../catalog.js";
 import { normalizeSeed } from "./random.js";
+import { validateSchedule } from "./dynamic.js";
 
 export const games = buildCatalog(import.meta.glob("../games/*.js", { eager: true }));
 function webm(profile, width, height, fps, videoBitrate) {
@@ -56,7 +57,8 @@ export function normalizeConfig(input) {
   c.seed = normalizeSeed(c.seed);
   number(c.duration, "duration", [5, 90, 1]);
   const p = c.physics;
-  fields(p, "physics", [...Object.keys(ranges), "collisions"], Object.keys(extras));
+  fields(p, "physics", [...Object.keys(ranges), "collisions"], [...Object.keys(extras),"schedule"]);
+  if ("schedule" in p) validateSchedule(c);
   for (const [k, limits] of Object.entries({ ...ranges, ...extras })) {
     if (Object.hasOwn(p, k)) number(p[k], k, limits);
   }
@@ -103,12 +105,13 @@ export const serializeConfig = c => JSON.stringify(normalizeConfig(c), null, 2);
 
 export function settingsFrom(c) {
   const { audioMode, volume, instrument, notes } = c.audio;
-  return { ...c.physics, ...c.visual, duration: c.duration, audioMode, volume, instrument, notes };
+  return { schedule:undefined, ...c.physics, ...c.visual, duration: c.duration, audioMode, volume, instrument, notes };
 }
 
 export function captureConfig(engine, musicPreset, sample, profile = profiles[0]) {
   const s = engine.settings;
   const physics = { collisions: s.collisions };
+  if (s.schedule) physics.schedule=s.schedule;
   for (const k of [...Object.keys(ranges), ...Object.keys(extras)]) {
     if (Object.hasOwn(s, k)) physics[k] = s[k];
   }

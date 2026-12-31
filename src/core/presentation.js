@@ -1,4 +1,4 @@
-// Render-only layer. Game colors, collidable trails and geometry always come from the engine.
+import { winnerText } from "./outcome.js";
 export function backdrop(e,c) {
   const { background,highlight,accent }=e.presentation.style;
   const gradient=c.createRadialGradient(270,430,10,270,430,565);
@@ -48,7 +48,7 @@ export function presentationHud(e,c) {
     text(left===1 ? "100% INFECTED" : left+" COLORS LEFT   /   TOP SHARE "+share+"%",201,17,accent,"Arial");
     if (!end) {
       const a=p.annotations.find(a=>tick>=a.tick && tick<a.tick+a.durationTicks);
-      if (a && (a.type!=="danger" || counts[a.color]===1)) {
+      if (!e.effect && a && (a.type!=="danger" || counts[a.color]===1)) {
         const age=(tick-a.tick)/120;
         c.globalAlpha=Math.min(1,age*8,(1.6-age)*5);
         text(a.text,769,27+2*Math.sin(age*5),accent);
@@ -73,7 +73,7 @@ export function presentationHud(e,c) {
       c.fillRect(54+i*23,y-38-33*phase,3,5);
     }
     c.globalAlpha=1;
-    text(end.label,y,32+3*Math.sin(age*7)*Math.exp(-age*2));
+    text(winnerText(end),y,32+3*Math.sin(age*7)*Math.exp(-age*2));
   }
   c.restore();
 }

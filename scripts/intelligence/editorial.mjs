@@ -3,6 +3,7 @@ import base from "../../examples/plinko-65s.json" with { type: "json" };
 import { family } from "../../src/core/outcome.js";
 import { httpError } from "../jobs.mjs";
 import { budgets } from "./search.mjs";
+import preferences from "../../examples/editorial-preferences.json" with { type:"json" };
 
 export const presets = Object.freeze({ ...budgets, advanced: 2000, extreme: 5000, overnight: 20000 });
 export const mix = Object.freeze({ classic: 40, suspense: 30, rare: 20, experimental: 10 });
@@ -24,6 +25,10 @@ export function chooseProfile(weights, history, deferred) {
 
 function families(data, game) {
   const list = [];
+  if (game==="infection-fast") {
+    for (const speed of [0.2,0.3,0.4]) add("fast-"+Math.round(speed*10),"color-infection",
+      {count:4,speed,gravity:0},speed===0.2);
+  }
   function add(id, game, physics, experimental = false) {
     const config = data.validate(JSON.stringify({ ...base, game, rhythmTrack: null,
       physics: { ...base.physics, elasticity: 1, ballSize: 9, ...physics } }), true);
@@ -61,20 +66,37 @@ export function options(data, input, history = [], deferred) {
   if (!plain(input) || Object.keys(input).some(k => !Object.hasOwn(defaults, k))) invalid();
   const o = { ...defaults, ...input };
   const suggestion = chooseProfile(o.weights, history, deferred?.profile);
-  if (typeof o.profile !== "string" || o.profile !== "auto" && !Object.hasOwn(mix, o.profile) ||
+  if (typeof o.profile !== "string" || !["auto","dynamic"].includes(o.profile) && !Object.hasOwn(mix, o.profile) ||
       typeof o.preset !== "string" || !Object.hasOwn(presets, o.preset) ||
       typeof o.seed !== "string" || !/^[a-zA-Z0-9_-]{1,60}$/.test(o.seed) ||
       !integer(o.timeoutMs, 1, 43200000) || !integer(o.workers, 1, 2) || !integer(o.batchSize, 8, 128)) invalid();
   const recent = history.slice(0, 10).map(p => p.game);
   const games = ["infection", "triangles", "hellyeah", "laser", "merge-arena"];
   const used = g => recent.filter(id => id === g || g === "infection" && family(id) === "infection").length;
-  const preferred = games.sort((a,b) => used(a) - used(b)).find(g => g !== deferred?.game);
+  const priority = g => preferences.priorities[g]*(recent.length+1)/100-used(g);
+  const preferred = games.sort((a,b) => priority(b) - priority(a)).find(g => g !== deferred?.game);
   const decision = { requested: o.profile, suggestion, requestedGame: o.game, preferred, recent, deferred: deferred?.id };
   if (o.profile === "auto") o.profile = suggestion;
   if (o.game === "auto") {
     o.game = preferred === "infection" && o.profile === "suspense" ? "infection-mobile" : preferred;
   }
-  const strata = families(data, o.game);
+  if (o.profile==="dynamic" && decision.requestedGame==="auto") o.game="infection-mobile";
+  let strata = families(data, o.game);
+  if (o.profile==="dynamic") {
+    if (!["infection-mobile","infection-fast"].includes(o.game)) invalid();
+    const bases=strata.filter(s=>s.config.physics.speed>=0.3);
+    const event=(type,start,duration,to,transition="step")=>({type,start:start*120,end:(start+duration)*120,to,transition});
+    const patterns=[
+      [event("gravity",14,6,80,"linear")],
+      [event("speed",22,7,0.5),event("elasticity",47,5,0.98)],
+      [event("elasticity",10,4,0.96),event("gravity",30,8,50),event("speed",53,5,0.6,"linear")],
+    ];
+    strata=bases.flatMap(s=>patterns.map((pattern,i)=>{
+      const config=structuredClone(s.config);
+      config.physics.schedule={version:1,events:pattern.map(e=>({...e,id:e.type,from:config.physics[e.type]}))};
+      return {...s,id:s.id+"-d"+i,config:data.validate(JSON.stringify(config),true)};
+    }));
+  }
   if (o.count === undefined) o.count = presets[o.preset];
   if (!integer(o.count, strata.length, presets[o.preset])) invalid();
   return { ...o, decision, strata, minimum: Math.max(1, Math.floor(o.count / (2 * strata.length))) };
@@ -111,6 +133,6 @@ export function merit(s, profile, total, suspense, rare) {
   if (total < 60 || suspense < 25) return null;
   if (profile === "rare" && (rare === null || rare < 90 || suspense < 40)) return null;
   if (profile === "suspense" && suspense < 50) return null;
-  const bonus = { classic: total, suspense, rare, experimental: 100 * Number(s.experimental) };
+  const bonus = { classic: total, dynamic:suspense, suspense, rare, experimental: 100 * Number(s.experimental) };
   return Math.round(10 * (0.75 * total + 0.25 * bonus[profile])) / 10;
 }

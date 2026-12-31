@@ -50,6 +50,13 @@ export function outcome(e, tick) {
   return { ...goal("BALL " + (ball.id + 1) + " WINS!"), winner: ball.id, color: ball.color };
 }
 
+export function winnerText(end) {
+  const names={"#58e4ff":"CYAN","#fc65ad":"PINK","#ffe56b":"YELLOW","#a0ff91":"GREEN",
+    "#b39aff":"PURPLE","#ff9c6e":"ORANGE","#f8f8ff":"WHITE","#7de6c9":"MINT"};
+  if (/^BALL \d+ WINS!$/.test(end.label)) return names[end.color] ? names[end.color]+" WINS!" : "WINNER!";
+  return end.label.replace("VIOLET","PURPLE");
+}
+
 export function drawEnglishHud(e, c) {
   const id = e.mode.id;
   const active = e.balls.filter(b => b.alive);
@@ -85,7 +92,7 @@ export function drawEnglishHud(e, c) {
     c.shadowColor = accent;
     c.shadowBlur = (8 + 4 * Math.sin(age * 5)) * e.renderScale;
     c.font = "900 32px system-ui";
-    c.fillText(end.label, 0, 0, 365);
+    c.fillText(winnerText(end), 0, 0, 365);
     for (let i = 0; i < 16; i++) {
       const t = (age + i * 0.37) % 1;
       c.globalAlpha = 1 - t;
