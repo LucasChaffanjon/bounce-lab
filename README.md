@@ -343,6 +343,26 @@ Le fournisseur choisit dans ce vocabulaire fermé. Le serveur vérifie les valeu
 - 502 indique un fournisseur indisponible ou une réponse incomplète. Vérifier l’accès au modèle et sa compatibilité Structured Outputs. 503 peut signaler une clé, une base ou un compteur indisponible. 504 indique un timeout. Restaurer une base endommagée depuis une sauvegarde fiable. Ne pas supprimer le compteur pour débloquer les appels.
 - En cas de port occupé, vérifier le terminal de Factory. Un GET /health réussi sur l’ancien service ne confirme pas la disponibilité de la nouvelle route. Dans Docker, utiliser `http://host.docker.internal:8787` et conserver l’écoute Windows sur 127.0.0.1.
 
+### V2.13 — Critique vidéo indépendante
+
+Le critique examine un travail Factory terminé à partir de son `jobId`. Il recalcule le SHA-256 du MP4, contrôle le manifeste et réutilise la preuve de décodage intégral. FFmpeg extrait entre 8 et 12 images, de l’ouverture au résultat. Le rejeu à 120 Hz aide à choisir les moments à examiner, avec les changements physiques et annotations attestés par le manifeste. Le JSON fournit les temps des images dans le MP4 et, quand ils sont connus, les ticks des événements.
+
+```powershell
+npm.cmd run test:critique
+npm.cmd run critique:video -- 968ff27b-5507-4ef8-a543-893cace1a5c2
+```
+
+Remplacer l’identifiant d’exemple par celui d’un MP4 Factory présent sous `renders/factory/`, avec son manifeste et son entrée dans l’historique. La commande locale utilise toujours le mock. Pour utiliser Factory, démarrer le service comme d’habitude puis appeler la route avec son Bearer et un corps vide.
+
+```powershell
+$jobId = "968ff27b-5507-4ef8-a543-893cace1a5c2"
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8787/jobs/$jobId/critique" -Headers @{ Authorization = "Bearer $env:BOUNCE_LAB_API_TOKEN" }
+```
+
+En mode OpenAI configuré sur GPT‑6 Luna, Factory soumet les images et les preuves à Responses avec Structured Outputs. La critique réserve au plus une tentative sur le registre IA commun. Le plafond de texte couvre les données et le schéma, et la réservation ajoute le coût estimé des JPEG. En mock, le rapport porte sur les contrôles techniques et la télémétrie, et le contrôle visuel reste à faire. Les JPEG sont temporaires en mémoire. [GPT‑6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+Le barème sur 100 donne 20 au suspense, 20 aux rebondissements, 15 à la lisibilité, 15 à l’accroche, 15 à la conclusion, 10 au rythme et 5 à l’originalité. Le rapport associe `ACCEPT`, `IMPROVE` ou `REJECT` à des raisons, des références d’images et des recommandations. Une contrainte de production invalidée ou un total inférieur à 50 donne `REJECT`. `ACCEPT` exige au moins 75 et des contrôles visuels et locaux satisfaisants. Les scores expriment une appréciation éditoriale. Les critiques sont conservées dans `renders/creative/factory.sqlite` et réutilisées pour le même job, la même version, le même fournisseur et la même empreinte. Les vidéos et le rapport restent locaux. Le lancement de la critique est manuel.
+
 ### V2.12 — Activation facultative d’OpenAI et budget
 
 Le mock est le défaut, même en présence d’une clé. Le SDK officiel utilise la Responses API et les sorties structurées strictes, sans outils, avec `store: false`. En mode OpenAI, les demandes authentifiées de proposition ou de plan peuvent être facturées, y compris en mode test. Le statut se consulte localement. [Responses API](https://developers.openai.com/api/docs/quickstart) · [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)

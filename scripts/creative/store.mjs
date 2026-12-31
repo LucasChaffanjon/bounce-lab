@@ -32,6 +32,10 @@ export function createStore(file) {
         status TEXT, result TEXT, publicationId TEXT, statisticsId TEXT
       ) STRICT;
       CREATE TABLE IF NOT EXISTS factory_jobs(id TEXT PRIMARY KEY, status TEXT, config TEXT, snapshot TEXT) STRICT;
+      CREATE TABLE IF NOT EXISTS video_critiques (
+        jobId TEXT NOT NULL, version INTEGER NOT NULL, provider TEXT NOT NULL, sha256 TEXT NOT NULL,
+        report TEXT NOT NULL, PRIMARY KEY(jobId, version, provider, sha256)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS sequences (mode TEXT PRIMARY KEY, next INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS selections (
         searchId TEXT PRIMARY KEY, conceptId TEXT, createdAt TEXT, options TEXT,
@@ -104,6 +108,20 @@ export function createStore(file) {
     },
     enqueue(job,config) {
       db.prepare("INSERT INTO factory_jobs VALUES(?,?,?,?)").run(job.id,job.status,JSON.stringify(config),JSON.stringify(job));
+    },
+    planForJob(id) {
+      const row = db.prepare("SELECT plan FROM plans WHERE jobId=?").get(id);
+      return row?.plan ? JSON.parse(row.plan) : undefined;
+    },
+    critique(jobId, version, provider, sha256) {
+      const row = db.prepare("SELECT report FROM video_critiques WHERE jobId=? AND version=? AND provider=? AND sha256=?")
+        .get(jobId, version, provider, sha256);
+      return row ? JSON.parse(row.report) : undefined;
+    },
+    saveCritique(report) {
+      const { changes } = db.prepare("INSERT INTO video_critiques VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING")
+        .run(report.jobId, report.version, report.provider, report.sha256, JSON.stringify(report));
+      return changes ? report : this.critique(report.jobId, report.version, report.provider, report.sha256);
     },
     close: () => db.close(),
     usage, checkedUsage,

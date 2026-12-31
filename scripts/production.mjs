@@ -16,7 +16,7 @@ export function verifyOutcome(metadata, selection) {
   }
 }
 
-async function fingerprint(file, signal) {
+export async function fingerprint(file, signal) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file, { signal })) hash.update(chunk);
   return hash.digest("hex");

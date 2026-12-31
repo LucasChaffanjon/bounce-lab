@@ -3,7 +3,7 @@ import { open } from "node:fs/promises";
 import { assertJob } from "./paths.mjs";
 
 // Only fixed, locally installed tools. No command line is interpreted by a shell.
-export function run(tool, args, { signal, timeout = 600_000 } = {}) {
+export function run(tool, args, { signal, timeout = 600_000, binaryLimit = 0 } = {}) {
   if (!["ffmpeg", "ffprobe", "git"].includes(tool)) throw Error("Programme non autorisé");
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -11,7 +11,17 @@ export function run(tool, args, { signal, timeout = 600_000 } = {}) {
       shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "", stderr = "", failure;
-    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    const chunks = [];
+    let bytes = 0;
+    if (!binaryLimit) child.stdout.setEncoding("utf8");
+    child.stdout.on("data", chunk => {
+      if (!binaryLimit) stdout += chunk;
+      else if ((bytes += chunk.length) <= binaryLimit) chunks.push(chunk);
+      else if (!failure) {
+        failure = Error(tool + " a dépassé la taille de sortie autorisée");
+        abort();
+      }
+    });
     child.stderr.setEncoding("utf8").on("data", chunk => { stderr = (stderr + chunk).slice(-8192); });
     const abort = () => child.kill("SIGKILL");
     const timer = setTimeout(() => {
@@ -26,7 +36,7 @@ export function run(tool, args, { signal, timeout = 600_000 } = {}) {
       if (signal?.aborted) reject(signal.reason);
       else if (failure) reject(failure);
       else if (code !== 0) reject(Error(tool + " (" + code + ") " + stderr.trim()));
-      else resolve(stdout.trim());
+      else resolve(binaryLimit ? Buffer.concat(chunks) : stdout.trim());
     });
   });
 }

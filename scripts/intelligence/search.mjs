@@ -4,11 +4,13 @@ import { family } from "../../src/core/outcome.js";
 import { httpError } from "../jobs.mjs";
 
 export const budgets = Object.freeze({ quick: 25, standard: 100, deep: 500 });
+export const standardLimits = Object.freeze({ minSeconds: 65, maxSeconds: 87, celebration: 3,
+  maxVideoSeconds: 90, maxIdle: 18 });
 
 export function settings(input, seed) {
   const invalid = () => { throw httpError(422, "Paramètres de recherche invalides"); };
-  const defaults = { preset: "standard", seed, minSeconds: 65, maxSeconds: 87, celebration: 3,
-    maxVideoSeconds: 90, maxIdle: 18, timeoutMs: 120000, vary: true, count: undefined, parameters: undefined };
+  const defaults = { preset: "standard", seed, ...standardLimits,
+    timeoutMs: 120000, vary: true, count: undefined, parameters: undefined };
   if (!input || Object.getPrototypeOf(input) !== Object.prototype ||
       Object.keys(input).some(k => !Object.hasOwn(defaults, k))) invalid();
   const o = { ...defaults, ...input };

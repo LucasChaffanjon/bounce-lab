@@ -13,6 +13,7 @@ export const concepts = Object.freeze({
   pressure: "Under Pressure",
   uncertainty: "Until the Last Bounce",
 });
+export const annotationLabels = Object.freeze({ comeback:"WHAT A COMEBACK!", majority:"LEAD CHANGE!", danger:"DOWN TO ONE!" });
 
 export function direct(plan, insights, score, theme) {
   const { config, selection:{ end, profile } }=plan;
@@ -21,7 +22,6 @@ export function direct(plan, insights, score, theme) {
   if (typeof theme!=="string" || !Object.hasOwn(themes,theme)) throw httpError(422,"Thème inconnu");
   const annotations=[];
   const highlights=insights.moments.filter(e=>e.type!=="possibleSave");
-  const labels={ comeback:"WHAT A COMEBACK!", majority:"LEAD CHANGE!", danger:"DOWN TO ONE!" };
   if (infection) {
     for (const type of ["comeback","majority","danger"]) {
       for (const e of highlights) {
@@ -29,7 +29,7 @@ export function direct(plan, insights, score, theme) {
         if (config.physics.schedule?.events.some(x=>e.tick>x.start-420 && e.tick<x.end+240)) continue;
         if (e.type!==type || e.tick<600 || e.tick>end.tick-600 ||
             annotations.some(a=>Math.abs(a.tick-e.tick)<960)) continue;
-        annotations.push({ ...e, text:labels[type], seconds:e.tick/120, durationTicks:192 });
+        annotations.push({ ...e, text:annotationLabels[type], seconds:e.tick/120, durationTicks:192 });
         if (annotations.length===4) break;
       }
       if (annotations.length===4) break;

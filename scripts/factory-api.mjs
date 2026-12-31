@@ -8,6 +8,7 @@ import { createProvider } from "./creative/provider.mjs";
 import { openStore } from "./creative/store.mjs";
 import { readRequest, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
 import { proposeDirection } from "./creative/direction.mjs";
+import { createCritic } from "./creative/critique.mjs";
 import { createSearchService } from "./intelligence/service.mjs";
 import { discoveryService } from "./intelligence/discovery.mjs";
 
@@ -92,7 +93,10 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
   const discoveries = discoveryService(data, history, () => searches.busy(), environment);
   const shutdown = new AbortController();
   const pending = new Set();
-  const activity=()=>({jobs:queue.count(),searches:Number(searches.busy())+Number(discoveries.busy()),plans:pending.size});
+  const critique = createCritic({ data, store: history, provider });
+  const critiques = new Set();
+  const activity=()=>({jobs:queue.count(),searches:Number(searches.busy())+Number(discoveries.busy()),
+    plans:pending.size, critiques:critiques.size});
   async function plan({ mode, search, game }) {
     if (!history) throw httpError(503, "Historique créatif indisponible");
     const options = menu(data, mode, history.context(mode), search ? game : mode === "production" ? "color-infection-v2" : undefined);
@@ -215,6 +219,17 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
         const job = queue.get(url.slice(6));
         if (job) return send(200, job);
       }
+      const review = /^\/jobs\/([a-f0-9-]{36})\/critique$/.exec(url);
+      if (method === "POST" && review) {
+        if (req.headers["transfer-encoding"] || Number(req.headers["content-length"]) > 0) {
+          throw httpError(422, "La critique attend uniquement le jobId dans la route");
+        }
+        shutdown.signal.throwIfAborted();
+        const task = critique(review[1], shutdown.signal);
+        critiques.add(task);
+        try { return send(200, await task); }
+        finally { critiques.delete(task); }
+      }
       throw httpError(404, "Route ou travail inconnu");
     } catch (err) {
       if (!req.complete) res.setHeader("Connection", "close");
@@ -239,7 +254,8 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
       shutdown.abort();
       const stopped = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();
-      await Promise.all([stopped, queue.close(), searches.close(), discoveries.close(), Promise.allSettled(pending)]);
+      await Promise.all([stopped, queue.close(), searches.close(), discoveries.close(),
+        Promise.allSettled(pending), Promise.allSettled(critiques)]);
       if (!store) history?.close();
     },
   };

@@ -26,6 +26,8 @@
     "benchmark:search": "node tests/intelligence-benchmark.mjs",
     "creative:init": "node scripts/creative/history.mjs --init",
     "creative:history": "node scripts/creative/history.mjs",
+    "critique:video": "node scripts/creative/critique-cli.mjs",
+    "test:critique": "node --test tests/integration/critique.test.mjs",
     "test:creative": "node --test tests/integration/creative.test.mjs",
     "test:creative:render": "node --test tests/integration/creative-render.test.mjs",
     "test:factory": "node --test tests/integration/factory.test.mjs",

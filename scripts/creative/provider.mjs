@@ -24,21 +24,35 @@ export function policyFrom(env) {
   };
 }
 
-function request({ values, input, instructions, name }, policy) {
-  const properties = Object.fromEntries(Object.entries(values).map(([k, list]) =>
-    [k, { type: typeof list[0], enum: list }]));
+function request({ values, input, instructions, name, schema, images }, policy) {
+  if (!schema) {
+    const properties = Object.fromEntries(Object.entries(values).map(([k, list]) =>
+      [k, { type: typeof list[0], enum: list }]));
+    schema = { type: "object", properties, additionalProperties: false, required: Object.keys(values) };
+  }
   const payload = {
     model: policy.model, store: false, max_output_tokens: policy.outputTokens,
     instructions,
     input: JSON.stringify(input),
-    text: { format: { type: "json_schema", name, strict: true,
-      schema: { type: "object", properties, additionalProperties: false, required: Object.keys(values) } } },
+    text: { format: { type: "json_schema", name, strict: true, schema } },
   };
   if (Buffer.byteLength(JSON.stringify(payload)) > policy.inputBytes) throw httpError(413, "Entrée IA trop grande");
+  if (images) {
+    if (images.length < 8 || images.length > 12 ||
+        images.some(image => !Buffer.isBuffer(image) || !image.length || image.length > 256 * 1024)) {
+      throw httpError(422, "Images de critique invalides");
+    }
+    payload.reasoning = { effort: "none" };
+    payload.input = [{ role: "user", content: [
+      { type: "input_text", text: payload.input },
+      ...images.map(image => ({ type: "input_image", detail: "high",
+        image_url: "data:image/jpeg;base64," + image.toString("base64") })),
+    ] }];
+  }
   return payload;
 }
 
-function parse(response) {
+function parse(response, invalid) {
   if (response?.output?.some(item => item.content?.some(part => part.type === "refusal"))) {
     throw httpError(422, "Proposition refusée par le fournisseur");
   }
@@ -46,7 +60,7 @@ function parse(response) {
   try {
     if (typeof response.output_text !== "string" || Buffer.byteLength(response.output_text) > 4096) throw Error();
     return JSON.parse(response.output_text);
-  } catch { throw httpError(422, "Plan créatif invalide"); }
+  } catch { throw httpError(422, invalid); }
 }
 
 // All prices are USD per million tokens. Round up to integer nano-dollars.
@@ -73,7 +87,8 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
     const payload = request(spec, policy);
     // Conservative token estimate including schema and envelope. Retain the
     // whole reservation after errors without usage, including interruptions.
-    const maximum = cost(policy, policy.inputBytes + 1024, policy.outputTokens);
+    // Reserve 1,024 extra input tokens for each image, capped locally at 540 × 960.
+    const maximum = cost(policy, policy.inputBytes + 1024 + (spec.images?.length ?? 0) * 1024, policy.outputTokens);
     for (let attempt = 0; attempt <= retries; attempt++) {
       signal.throwIfAborted();
       const id = store.reserve(policy, maximum);
@@ -92,7 +107,7 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
       if ([input, output].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000) && input > 0) {
         store.settle(id, input, output, cost(policy, input, output));
       }
-      return parse(response);
+      return parse(response, spec.images ? "Analyse visuelle invalide" : "Plan créatif invalide");
     }
   }
   return {
@@ -114,5 +129,9 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
       }, store, signal, policy.retries);
     },
     direction: (spec, store, signal) => complete(spec, store, signal, 0),
+    critique(spec, store, signal) {
+      if (policy.model !== "gpt-6-luna") throw httpError(503, "La critique visuelle requiert gpt-6-luna");
+      return complete({ ...spec, name: "video_critique" }, store, signal, 0);
+    },
   };
 }

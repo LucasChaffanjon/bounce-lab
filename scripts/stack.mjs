@@ -80,7 +80,7 @@ export function display(state,token){
         f.quota.usage.calls+"/"+f.quota.limits.monthly+" ce mois, "+
         (f.quota.usage.estimatedUsd+f.quota.usage.reservedUsd).toFixed(6)+"/"+f.quota.limits.budgetUsd+" USD engagés"
       : "Quota IA — registre indisponible, appels bloqués"] : []),
-    ...["jobs","searches","plans","available"].map((k,i)=>["Travaux actifs ou en file","Recherches","Plans en cours","Seed Vault disponible"][i]+" — "+(Number.isInteger(f?.[k])?f[k]:"inconnu"))
+    ...["jobs","searches","plans","critiques","available"].map((k,i)=>["Travaux actifs ou en file","Recherches","Plans en cours","Critiques vidéo en cours","Seed Vault disponible"][i]+" — "+(Number.isInteger(f?.[k])?f[k]:"inconnu"))
   ].join("\n");
 }
 async function waitFor(test,seconds,message){
@@ -106,7 +106,7 @@ export async function startStack(token,{run=docker,p=ports,log=record,store,work
     if(factory?.busy?.())fail("Travail ou recherche en cours. Attendez la fin.");
     if(owned && (!factory || factory.exited)){
       const state=await probe("factory",p.factory,token);
-      if(state!=="arrêté" && (typeof state!=="object" || state.jobs || state.searches || state.plans))
+      if(state!=="arrêté" && (typeof state!=="object" || state.jobs || state.searches || state.plans || state.critiques))
         fail("Activité Factory inconnue ou en cours.");
     }
     if(factory){if(!factory.exited){await factory.close();log("factory","arrêt");}factory=null;}
