@@ -74,13 +74,13 @@ if ($job.status -ne 'completed' -or !$job.result.verified -or !$job.result.fully
 $job.result
 ```
 
-Dans n8n, importer [Editorial Production V2.12.1](workflows/bounce-lab-editorial-production.json) et associer les cinq nœuds HTTP au credential Header Auth **Bounce Lab Factory**. Conserver le déclencheur manuel. Le nœud **Proposition créative** accepte un objet vide ou des filtres `game`, `family` et `profile`, par exemple `{"family":"v2-4"}`. Classement V2 applique le jeu, la famille et le profil proposés. Direction applique le concept au titre et le thème à la présentation. Une exécution réussie produit un MP4 local et retourne ses métadonnées. Le workflow Seed Discovery reste indépendant.
+Dans n8n, importer [Editorial Production V2.12.2](workflows/bounce-lab-editorial-production.json) et associer les cinq nœuds HTTP au credential Header Auth **Bounce Lab Factory**. Conserver le déclencheur manuel. Le nœud **Proposition créative** accepte un objet vide ou des filtres `game`, `family` et `profile`, par exemple `{"family":"v2-4"}`. Classement V2 applique le jeu, la famille et le profil proposés. Direction applique le concept au titre et le thème à la présentation. Une exécution réussie produit un MP4 local et retourne ses métadonnées. Le workflow Seed Discovery reste indépendant.
 
-Si un travail s’arrête sur `PREFLIGHT_MISMATCH`, ce workflow reprend le candidat suivant du même classement, avec la proposition initiale. Il tente au maximum cinq candidats. Si la liste est épuisée, il retourne `NO_COMPATIBLE_CANDIDATE` et le nombre de tentatives. Une autre erreur de production arrête le workflow. Chaque candidat passe le rejeu, la réservation et le précontrôle habituels.
+Si un travail s’arrête sur `PREFLIGHT_MISMATCH`, ce workflow reprend le candidat suivant du même classement, avec la proposition initiale. Il tente au maximum cinq candidats. Le résumé indique le nombre de travaux acceptés par Factory, y compris si la liste est épuisée avec l’état `NO_COMPATIBLE_CANDIDATE`. Une autre erreur de production arrête le workflow. Chaque candidat passe le rejeu, la réservation et le précontrôle habituels.
 
 Factory conserve les divergences dans SQLite avec la seed, l’empreinte de la configuration et de la conclusion attendue, les versions du moteur et de Node/V8, ainsi que l’identité de l’installation navigateur et la version observée. Le classement écarte les correspondances dans le même environnement. Les réservations et les diagnostics des travaux échoués restent dans l’historique.
 
-Exécuter `npm.cmd run test:editorial` pour les tests et `npm.cmd run test:editorial:render` pour les rendus comparatifs dans une base de test séparée. Les candidats déjà réservés ne sont pas rendus une seconde fois.
+Exécuter `npm.cmd run test:editorial` pour les tests locaux, ou `node tests/editorial-n8n.mjs` pour exécuter le workflow avec une Factory simulée dans l’image locale `n8nio/n8n:3.7.6`. Le test Docker utilise un conteneur temporaire isolé du réseau. Les rendus comparatifs de `npm.cmd run test:editorial:render` utilisent une base de test séparée. Les candidats déjà réservés ne sont pas rendus une seconde fois.
 
 ## Découverte de seeds et diversité V2.8
 

@@ -124,7 +124,8 @@ test("workflow manuel et contrôle du résultat",async()=>{
   assert.equal(w.active,false);
   assert.doesNotMatch(text,/scheduleTrigger|Bearer |executeCommand/);
   assert.match(text,/fullyDecoded/);
-  assert.match(text,/\$runIndex < 959/);
+  assert.doesNotMatch(text,/\$runIndex/);
+  assert.match(text,/\$json.polls < 960/);
   for (const n of w.nodes) {
     if (n.type.endsWith(".httpRequest")) assert.deepEqual(n.credentials,{httpHeaderAuth:{name:"Bounce Lab Factory"}});
     if (n.type.endsWith(".if")) assert.equal(w.connections[n.name].main.length,2);
@@ -205,7 +206,7 @@ test("les expressions n8n appliquent la décision Luna simulée à un candidat d
   assert.equal(ranked.items[0].seed, dynamic.config.seed);
   assert.equal(ranked.items[0].score.version, 2);
   const directionRoute = node("Direction").url.split(":8787")[1].replace(/{{(.+?)}}/, (_, code) =>
-    runInNewContext(code.trim(), { $runIndex: 0, $: () => ({ first: () => ({ json: ranked }) }) }));
+    runInNewContext(code.trim(), { $json: { candidates: ranked.items } }));
   const result = await send(directionRoute, expression(node("Direction").jsonBody, {
     $: name => ({ first: () => { assert.equal(name, proposalNode); return { json: proposal }; } }),
   }));
@@ -268,6 +269,7 @@ test("repli du workflow sur le deuxième candidat et mémoire du précontrôle",
   const node = name => flow.nodes.find(n => n.name === name).parameters;
   const condition = name => node(name).conditions.conditions[0].leftValue;
   const evaluateExpression = (value, context) => runInNewContext(value.slice(3, -2).trim(), context);
+  const runCode = (name, context) => runInNewContext("(() => {\n" + node(name).jsCode + "\n})()", context).json;
   function pathFor(name, context) {
     const url = node(name).url.replace(/^=/, "").replace(/{{(.+?)}}/g,
       (_, code) => runInNewContext(code.trim(), context));
@@ -288,40 +290,43 @@ test("repli du workflow sur le deuxième candidat et mémoire du précontrôle",
   const ranked = await send(pathFor("Classement V2"), JSON.stringify(proposal.filters));
   assert.equal(ranked.items.length, 2);
   const plans = [];
-  const lookup = (name, plan, items = ranked.items) => ({
-    first: () => ({ json: name === "Classement V2" ? { items } : proposal }),
-    item: { json: plan },
-  });
+  let state = runCode("Initialiser le parcours", { $json: ranked });
   for (let index = 0; index < ranked.items.length; index++) {
-    const context = { $runIndex: index, $: name => lookup(name) };
+    const candidateState = state;
+    const context = { $json: state, $: name => {
+      if (name === "Proposition créative") return { first: () => ({ json: proposal }) };
+      return { item: { json: candidateState } };
+    } };
     assert.equal(evaluateExpression(condition("Candidat disponible"), context), true);
     const plan = await send(pathFor("Direction", context), evaluateExpression(node("Direction").jsonBody, context));
     plans.push(plan);
-    context.$ = name => lookup(name, plan);
     context.$json = plan;
     assert.equal(evaluateExpression(condition("Plan vérifié"), context), true);
     const job = await send(pathFor("Créer le travail"),
       evaluateExpression(node("Créer le travail").jsonBody, context), 202, plan.conceptId);
-    context.$json = job;
-    let result;
+    context.$json = runCode("Travail soumis", { $json: job,
+      $: name => ({ item: { json: name === "Plan vérifié" ? plan : candidateState } }) });
     for (let poll = 0; poll < 20; poll++) {
-      result = await send(pathFor("État", context));
-      context.$json = result;
-      if (!evaluateExpression(condition("Continuer"), { ...context, $runIndex: poll })) break;
+      const previous = context.$json;
+      const jobStatus = await send(pathFor("État", context));
+      context.$json = runCode("Conserver le suivi", { $json: jobStatus, $: () => ({ item: { json: previous } }) });
+      if (!evaluateExpression(condition("Continuer"), context)) break;
     }
-    assert.equal(result.conceptId, plan.conceptId);
+    state = context.$json;
+    assert.equal(state.conceptId, plan.conceptId);
+    assert.equal(state.attempts, index + 1);
     assert.equal(evaluateExpression(condition("MP4 validé"), context), index === 1);
     assert.equal(evaluateExpression(condition("Divergence précontrôle"), context), index === 0);
     assert.equal(evaluateExpression(condition("Divergence précontrôle"), {
-      ...context, $json: { ...result, error: "RENDER_OUTCOME_MISMATCH" },
+      ...context, $json: { ...state, error: "RENDER_OUTCOME_MISMATCH" },
     }), false);
   }
   assert.deepEqual(attempts.map(c => c.seed), ranked.items.map(item => item.seed));
   assert.equal(evaluateExpression(condition("Candidat disponible"), {
-    $runIndex: 2, $: name => lookup(name),
+    $json: state,
   }), false);
   assert.equal(evaluateExpression(condition("Candidat disponible"), {
-    $runIndex: 5, $: name => lookup(name, null, Array(6).fill(ranked.items[0])),
+    $json: { attempts: 5, candidates: [ranked.items[0]] },
   }), false);
   assert.equal(flow.connections["Divergence précontrôle"].main[0][0].node, "Candidat disponible");
   assert.equal(flow.connections["Divergence précontrôle"].main[1][0].node, "Interrompre");

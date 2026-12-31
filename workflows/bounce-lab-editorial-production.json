@@ -1,5 +1,5 @@
 {
-  "name": "Bounce Lab — Direction éditoriale V2.12.1",
+  "name": "Bounce Lab — Direction éditoriale V2.12.2",
   "nodes": [
     {
       "id": "009bafca-52cf-4efb-96fe-26cf5eb76200",
@@ -88,7 +88,7 @@
           "conditions": [
             {
               "id": "c3097c41-52cf-4efb-96fe-26cf5eb76202",
-              "leftValue": "={{ $runIndex < 5 && !!$('Classement V2').first().json.items?.[$runIndex]?.id && $('Classement V2').first().json.items[$runIndex].score.version === 2 }}",
+              "leftValue": "={{ $json.attempts < 5 && !!$json.candidates[0]?.id && $json.candidates[0].score?.version === 2 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -113,7 +113,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=http://host.docker.internal:8787/vault/{{ $('Classement V2').first().json.items[$runIndex].id }}/direct",
+        "url": "=http://host.docker.internal:8787/vault/{{ $json.candidates[0].id }}/direct",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
@@ -150,7 +150,7 @@
           "conditions": [
             {
               "id": "fca61adb-521c-4bd6-aa7f-e3d69efa1db4",
-              "leftValue": "={{ $json.selection?.vaultId === $('Classement V2').first().json.items[$runIndex].id && $json.selection.presentation.version === 1 && $json.selection.end.tick >= 7800 && $json.selection.end.tick <= 10440 && $json.config.duration === Math.ceil($json.selection.end.tick/120)+3 && !$json.preview }}",
+              "leftValue": "={{ $json.selection?.vaultId === $('Candidat disponible').item.json.candidates[0].id && $json.selection.presentation.version === 1 && $json.selection.end.tick >= 7800 && $json.selection.end.tick <= 10440 && $json.config.duration === Math.ceil($json.selection.end.tick/120)+3 && !$json.preview }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -260,7 +260,7 @@
           "conditions": [
             {
               "id": "cd363ec5-b77b-4228-92d4-c591ee4e2756",
-              "leftValue": "={{ [\"queued\",\"running\"].includes($json.status) && $runIndex < 959 }}",
+              "leftValue": "={{ [\"queued\",\"running\"].includes($json.status) && $json.polls < 960 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -294,7 +294,7 @@
           "conditions": [
             {
               "id": "c3097c41-52cf-4efb-96fe-26cf5eb76207",
-              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $('Plan vérifié').item.json.conceptId && $json.result?.verified === true && $json.result.fullyDecoded && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.outcome.tick === $('Plan vérifié').item.json.selection.end.tick && $json.result.outcome.label === $('Plan vérifié').item.json.selection.end.label && $json.result.resultFrames >= 90 }}",
+              "leftValue": "={{ $json.status === \"completed\" && $json.conceptId === $json.plan.conceptId && $json.result?.verified === true && $json.result.fullyDecoded && $json.result.bytes > 0 && $json.result.sha256?.length === 64 && $json.result.video === \"renders/factory/\" + $json.id + \".mp4\" && $json.result.outcome.tick === $json.plan.selection.end.tick && $json.result.outcome.label === $json.plan.selection.end.label && $json.result.resultFrames >= 90 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -323,25 +323,25 @@
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c0",
               "name": "concept",
-              "value": "={{ $('Plan vérifié').item.json.name }}",
+              "value": "={{ $json.plan.name }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c1",
               "name": "jeu",
-              "value": "={{ $('Plan vérifié').item.json.game }}",
+              "value": "={{ $json.plan.game }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c2",
               "name": "seed",
-              "value": "={{ $('Plan vérifié').item.json.seed }}",
+              "value": "={{ $json.plan.seed }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c3",
               "name": "duree",
-              "value": "={{ $('Plan vérifié').item.json.config.duration }}",
+              "value": "={{ $json.plan.config.duration }}",
               "type": "number"
             },
             {
@@ -353,25 +353,25 @@
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c5",
               "name": "titre",
-              "value": "={{ $('Plan vérifié').item.json.tiktok.title }}",
+              "value": "={{ $json.plan.tiktok.title }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c6",
               "name": "description",
-              "value": "={{ $('Plan vérifié').item.json.tiktok.description }}",
+              "value": "={{ $json.plan.tiktok.description }}",
               "type": "string"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c7",
               "name": "hashtags",
-              "value": "={{ $('Plan vérifié').item.json.tiktok.hashtags }}",
+              "value": "={{ $json.plan.tiktok.hashtags }}",
               "type": "array"
             },
             {
               "id": "bee13479-a2d5-4923-bb75-e459ac5529c8",
               "name": "conceptId",
-              "value": "={{ $('Plan vérifié').item.json.conceptId }}",
+              "value": "={{ $json.plan.conceptId }}",
               "type": "string"
             },
             {
@@ -383,7 +383,7 @@
             {
               "name": "score",
               "type": "number",
-              "value": "={{ $('Plan vérifié').item.json.selection.scoreV2.total }}",
+              "value": "={{ $json.plan.selection.scoreV2.total }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064110"
             },
             {
@@ -401,13 +401,13 @@
             {
               "name": "explores",
               "type": "number",
-              "value": "={{ $('Plan vérifié').item.json.selection.explored }}",
+              "value": "={{ $json.plan.selection.explored }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064113"
             },
             {
               "name": "valides",
               "type": "number",
-              "value": "={{ $('Plan vérifié').item.json.selection.valid }}",
+              "value": "={{ $json.plan.selection.valid }}",
               "id": "d08a8bcd-bcce-45d7-b028-1cc219064114"
             },
             {
@@ -431,14 +431,20 @@
             {
               "id": "output-vaultId",
               "name": "vaultId",
-              "value": "={{ $('Plan vérifié').item.json.selection.vaultId }}",
+              "value": "={{ $json.plan.selection.vaultId }}",
               "type": "string"
             },
             {
               "id": "output-theme",
               "name": "theme",
-              "value": "={{ $('Plan vérifié').item.json.selection.presentation.theme }}",
+              "value": "={{ $json.plan.selection.presentation.theme }}",
               "type": "string"
+            },
+            {
+              "id": "output-attempts",
+              "name": "attempts",
+              "value": "={{ $json.attempts }}",
+              "type": "number"
             }
           ]
         },
@@ -479,7 +485,7 @@
           "conditions": [
             {
               "id": "0121afca-52cf-4efb-96fe-26cf5eb76211",
-              "leftValue": "={{ $json.status === \"failed\" && $json.error === \"PREFLIGHT_MISMATCH\" && $json.conceptId === $('Plan vérifié').item.json.conceptId }}",
+              "leftValue": "={{ $json.status === \"failed\" && $json.error === \"PREFLIGHT_MISMATCH\" && $json.conceptId === $json.plan.conceptId && $json.polls < 960 }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -514,12 +520,54 @@
             {
               "id": "output-attempts",
               "name": "attempts",
-              "value": "={{ Math.min(5, $('Classement V2').first().json.items.length) }}",
+              "value": "={{ $json.attempts }}",
               "type": "number"
             }
           ]
         },
         "options": {}
+      }
+    },
+    {
+      "id": "0122afca-52cf-4efb-96fe-26cf5eb76220",
+      "name": "Initialiser le parcours",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -430,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { candidates: $json.items.slice(0, 5), attempts: 0, polls: 0 } };"
+      }
+    },
+    {
+      "id": "0122afca-52cf-4efb-96fe-26cf5eb76221",
+      "name": "Travail soumis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { candidates, attempts, polls } = $('Candidat disponible').item.json;\nconst plan = $('Plan vérifié').item.json;\nreturn { json: { ...$json, candidates: candidates.slice(1), attempts: attempts + 1, polls, plan } };"
+      }
+    },
+    {
+      "id": "0122afca-52cf-4efb-96fe-26cf5eb76222",
+      "name": "Conserver le suivi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        930,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { candidates, attempts, polls, plan } = $('Attendre').item.json;\nreturn { json: { ...$json, candidates, attempts, polls: polls + 1, plan } };"
       }
     }
   ],
@@ -550,7 +598,7 @@
       "main": [
         [
           {
-            "node": "Candidat disponible",
+            "node": "Initialiser le parcours",
             "type": "main",
             "index": 0
           }
@@ -608,7 +656,7 @@
       "main": [
         [
           {
-            "node": "Attendre",
+            "node": "Travail soumis",
             "type": "main",
             "index": 0
           }
@@ -630,7 +678,7 @@
       "main": [
         [
           {
-            "node": "Continuer",
+            "node": "Conserver le suivi",
             "type": "main",
             "index": 0
           }
@@ -685,6 +733,39 @@
         [
           {
             "node": "Interrompre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialiser le parcours": {
+      "main": [
+        [
+          {
+            "node": "Candidat disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Travail soumis": {
+      "main": [
+        [
+          {
+            "node": "Attendre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conserver le suivi": {
+      "main": [
+        [
+          {
+            "node": "Continuer",
             "type": "main",
             "index": 0
           }
