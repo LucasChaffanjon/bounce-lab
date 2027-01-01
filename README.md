@@ -20,6 +20,27 @@ Le précontrôle Node et navigateur refuse une simulation divergente avant l’e
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## V2.13.1 — Gravité dynamique
+
+La [mémoire éditoriale](examples/editorial-preferences.json) enregistre la préférence pour la gravité. Une nouvelle recherche dynamique répartit les essais entre gravité (70 %), vitesse (20 %) et élasticité (10 %), sous réserve du minimum d’un essai par famille. Les profils classiques et leur répartition restent disponibles. Les effets de gravité durent 6, 9 ou 12 secondes, puis le calendrier restaure la valeur de départ. Le bandeau anglais affiche le nom de l’effet et les secondes restantes.
+
+Dans le terminal client qui définit `Send-BounceJson` et les en-têtes Factory (section V2.8), lancer une recherche exclusivement gravitaire. Le classement conserve le score des rebondissements et peut ajouter jusqu’à deux points d’ordre pour l’écart de position observé en rejouant la même seed avec puis sans l’effet. Cet écart est exprimé en pixels logiques et sert d’indice éditorial.
+
+```powershell
+$run = Send-BounceJson 'discoveries' @{game='infection-mobile'; profile='dynamic'; effect='gravity'; preset='deep'; count=500}
+do {
+    Start-Sleep -Seconds 5
+    $run = Invoke-RestMethod "$base/discoveries/$($run.id)" -Headers $h
+} while ($run.status -eq 'running')
+if ($run.status -ne 'completed' -or $run.error) { throw "Recherche $($run.status) $($run.error)" }
+$ranking = Send-BounceJson 'vault/rank' @{run=$run.id}
+$ranking.items | Format-Table id,family,seed,effectBonus,clarity
+```
+
+Pour produire, choisir un candidat de ce classement et reprendre les commandes `/direct` et `/jobs` de V2.9. La configuration exacte est rejouée avant réservation. Le précontrôle Node et navigateur valide ensuite le calendrier appliqué et la conclusion avant encodage. En cas de `NO_VALID_CANDIDATE`, la recherche a terminé sans candidat de production.
+
+Le critique V2 rapporte l’écart du rejeu et, lorsqu’une analyse visuelle est disponible, la lisibilité du bandeau sur des images prises pendant l’effet. Une image fixe permet de lire un libellé et un compte à rebours. La perception d’un mouvement se vérifie en lecture continue. Les parties classiques suivent le même barème, sans rubrique d’effet.
+
 ## Physique dynamique V2.10
 
 Consulter le [rapport 009C](docs/mission-009c.md) et le [registre local des préférences](examples/editorial-preferences.json). Les calendriers sont facultatifs. Les deux modes Color Infection acceptent la version 1. Le Studio conserve son affichage historique. Les exports utilisent des couleurs sans numéros.
@@ -42,7 +63,7 @@ $ranking = Send-BounceJson 'vault/rank' @{run=$run.id}
 $ranking.items | Format-Table id,family,seed,clarity
 ```
 
-Choisir ensuite un identifiant et suivre la procédure V2.9. Dans n8n, garder les workflows existants. Pour Seed Discovery, régler le corps JSON de Découvrir sur `{"game":"infection-mobile","profile":"dynamic","preset":"advanced","count":1200}` ou remplacer dynamic par suspense pour une recherche classique. Pour Editorial Production, filtrer **Proposition créative** avec `{"family":"v2-4-d0"}` pour la gravité ou `{"family":"v2-4-d1"}` pour vitesse et restitution. Les deux workflows restent manuels et utilisent le même credential. Ne pas contourner les refus de diversité.
+Choisir ensuite un identifiant et suivre la procédure V2.9. Pour Seed Discovery dans n8n, régler le corps JSON de Découvrir sur `{"game":"infection-mobile","profile":"dynamic","preset":"advanced","count":1200}` ou remplacer dynamic par suspense pour une recherche classique. Pour Editorial Production, filtrer **Proposition créative** avec `{"family":"v2-4-d0"}` pour la gravité ou `{"family":"v2-4-d1"}` pour les candidats historiques qui combinent vitesse et restitution. Les deux workflows restent manuels et utilisent le même credential. Respecter les refus de diversité.
 
 Lancer `npm.cmd run test:dynamic` puis, pour reproduire l’étude isolée, `npm.cmd run test:dynamic:render`. Cette seconde commande cherche 6 800 seeds sur une base neuve et peut produire cinq MP4. Elle conserve les réservations existantes et saute les candidats indisponibles.
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { httpError } from "../jobs.mjs";
 import { buildPlan, mock, menu } from "../creative/plan.mjs";
-import { options, revision, nextBatch } from "./editorial.mjs";
+import { options, revision, dynamicRevision, revisions, nextBatch } from "./editorial.mjs";
 import { search, settings } from "./search.mjs";
 import { evaluate } from "./quality.mjs";
 import { select } from "./service.mjs";
@@ -10,6 +10,7 @@ import { inspect, scoreV2 } from "./insights.mjs";
 import { concepts, direct } from "./director.mjs";
 import { gamesEN } from "../../src/core/outcome.js";
 import { browserEnvironment } from "../browser.mjs";
+import { effectMotion } from "./effect-motion.mjs";
 
 async function execute(data, vault, run, signal) {
   const o = run.options;
@@ -84,7 +85,7 @@ export function discoveryService(data, store, otherBusy = () => false, environme
     return run;
   }
   function compatible(row) {
-    if (row.engine !== data.engineVersion || row.revision !== revision) throw httpError(409,"Version obsolète");
+    if (row.engine !== data.engineVersion || !revisions.includes(row.revision)) throw httpError(409,"Version obsolète");
   }
   function diverse(row, policy, recent = vault.history().slice(0,2)) {
     return recent.length < 2 || !(
@@ -100,8 +101,9 @@ export function discoveryService(data, store, otherBusy = () => false, environme
       check();
       const last = vault.recent()[0];
       const deferred = last?.decision === "DEFER" ? last : undefined;
-      const run = { id: randomUUID(), options: options(data, input, vault.history(), deferred), engine: data.engineVersion,
-        revision, status: "running", elapsedMs: 0, completed: 0 };
+      const policy = options(data, input, vault.history(), deferred);
+      const run = { id: randomUUID(), options: policy, engine: data.engineVersion,
+        revision: policy.effectBudgets ? dynamicRevision : revision, status: "running", elapsedMs: 0, completed: 0 };
       vault.start(run);
       return launch(run);
     },
@@ -166,12 +168,17 @@ export function discoveryService(data, store, otherBusy = () => false, environme
       }
       const items=[];
       const { weights, ...filters }=input;
-      for (const row of vault.list(new URLSearchParams({ ...filters, limit: "8" }),true,data.engineVersion,environment())) {
+      const rows = vault.list(new URLSearchParams({ ...filters, limit: "8" }),true,data.engineVersion,environment());
+      const dynamic = rows.every(row => row.profile === "dynamic");
+      for (const row of rows) {
         if (!diverse(row,get(row.run).options.decision)) continue;
-        const { score, insights }=this.rescore(row.id,{ weights });
-        items.push({ id:row.id, family:row.family, game:row.game, seed:row.seed, score, clarity:insights.clarity.value });
+        const { score, insights, motion }=this.rescore(row.id,{ weights });
+        const bonus = dynamic && motion ? Math.min(2, Math.max(0,
+          ...motion.flatMap(e => e.samples.map(s => s.meanPixels / 12)))) : 0;
+        items.push({ id:row.id, family:row.family, game:row.game, seed:row.seed, score, clarity:insights.clarity.value,
+          ...(dynamic && motion && { motion, effectBonus: Math.round(bonus * 10) / 10 }) });
       }
-      items.sort((a,b)=>b.score.total-a.score.total);
+      items.sort((a,b)=>b.score.total+(b.effectBonus??0)-a.score.total-(a.effectBonus??0));
       return { items, ...(items.length ? {} : { error:"NO_VALID_CANDIDATE" }) };
     },
     rescore(id, input = {}) {
@@ -181,9 +188,11 @@ export function discoveryService(data, store, otherBusy = () => false, environme
       }
       const row = vault.candidate(id);
       compatible(row);
-      const insights = inspect(data, data.validate(JSON.stringify(row.config),true), row.telemetry);
+      const config = data.validate(JSON.stringify(row.config),true);
+      const insights = inspect(data, config, row.telemetry);
       const score = scoreV2(row.telemetry,row.score,insights,input.weights);
-      const report = { insights,score };
+      const report = { insights,score,
+        ...(config.physics.schedule && { motion: effectMotion(data, config, row.telemetry.tick) }) };
       vault.saveScore(id,report);
       return { id, seed:row.seed, legacy:{ version:1, ...row.score }, ...report };
     },
@@ -212,7 +221,7 @@ export function discoveryService(data, store, otherBusy = () => false, environme
       plan.preview = false;
       if (best.telemetry.applied) plan.selection.applied=best.telemetry.applied;
       Object.assign(plan.selection, { vaultId: id, profile: row.profile, family: row.family,
-        rarity: row.rarity, reference: row.reference, suspense: row.suspense, revision });
+        rarity: row.rarity, reference: row.reference, suspense: row.suspense, revision: row.revision });
       if (editorial !== undefined) {
         if (!editorial || Object.getPrototypeOf(editorial)!==Object.prototype ||
             Object.keys(editorial).some(k=>!["theme","weights","concept"].includes(k)) ||

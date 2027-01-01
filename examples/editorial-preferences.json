@@ -7,6 +7,11 @@
     "laser": 12,
     "merge-arena": 11
   },
+  "dynamicPhysics": {
+    "weights": { "gravity": 70, "speed": 20, "elasticity": 10 },
+    "gravitySeconds": [6, 12],
+    "comment": "Préférence utilisateur pour les changements de gravité. La vitesse et l’élasticité sont moins perceptibles, car les collisions changent déjà naturellement les mouvements."
+  },
   "references": [
     {
       "videoId": "53eee369-9c93-4f05-9f1e-0cde87d4fa9b",

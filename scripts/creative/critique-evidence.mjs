@@ -11,6 +11,8 @@ import { inspect } from "../intelligence/insights.mjs";
 import { reject } from "../intelligence/quality.mjs";
 import { standardLimits as limits } from "../intelligence/search.mjs";
 import { annotationLabels } from "../intelligence/director.mjs";
+import { effectMotion } from "../intelligence/effect-motion.mjs";
+import { indicator } from "../../src/core/dynamic.js";
 
 export const critiqueJobId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
@@ -84,6 +86,7 @@ export function localEvidence({ manifest, result, config, streams, plan }, data)
   }
   return { verified, end: verified ? end : null, problems, telemetry, insights,
     events: telemetry ? events : [], applied: verified ? manifest.applied ?? [] : [],
+    motion: telemetry && config.physics.schedule ? effectMotion(data, config, end.tick) : [],
     annotations: labelsValid ? p?.annotations ?? [] : [],
     legacy: selection?.score ?? plan?.selection?.score ?? null,
     editorial: selection?.scoreV2 ?? plan?.selection?.scoreV2 ?? null };
@@ -108,9 +111,16 @@ export function framePlan(config, evidence) {
   }
   const effects = new Map();
   for (const { id, type, tick, value } of evidence.applied) {
-    if (!effects.has(id)) effects.set(id, { type, tick, value });
+    if (!effects.has(id)) effects.set(id, { id, type, tick, value });
   }
-  for (const { type, tick, value } of effects.values()) at(tick, "physicsChange", { property: type, value });
+  const activeEffects = (config.physics?.schedule?.events ?? []).filter(e => effects.get(e.id)?.tick === e.start);
+  for (const e of activeEffects) {
+    const frame = Math.ceil((e.start + HZ) * fps / HZ);
+    const tick = Math.floor(frame * HZ / fps);
+    if (tick >= Math.min(e.end, evidence.end?.tick ?? Infinity)) continue;
+    const { label, seconds } = indicator({ event: e, value: e.to, tick });
+    add(frame, "effectHud", { tick, effectId: e.id, property: e.type, label, secondsLeft: seconds });
+  }
 
   const moments = evidence.insights?.moments ?? [];
   for (const type of ["comeback", "majority"]) {
@@ -119,8 +129,16 @@ export function framePlan(config, evidence) {
   }
   const first = evidence.events[0];
   if (first) at(first.tick, first.type);
+  if (activeEffects.length === 1) {
+    const [e] = activeEffects;
+    at(e.start - HZ / 2, "beforeEffect", { effectId: e.id });
+    if (evidence.applied.some(change => change.id === e.id && change.tick === e.end && change.value === e.from)) {
+      at(e.end, "effectRestored", { effectId: e.id, value: e.from });
+    }
+  }
   const important = evidence.events.findLast(e => e.tick < (evidence.end?.tick ?? 0) - HZ);
   if (important && important !== first) at(important.tick, important.type);
+  for (const { id, type, tick, value } of effects.values()) at(tick, "physicsChange", { effectId: id, property: type, value });
   for (const annotation of evidence.annotations) at(annotation.tick, "annotation", { label: annotation.text });
   for (const fraction of [0.25, 0.5, 0.75, 0.9, 0.1, 0.35, 0.6, 0.8, 0.2, 0.45, 0.7]) {
     if (frames.size >= 10) break;

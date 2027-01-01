@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { httpError } from "../jobs.mjs";
-import { rarity, merit, revision } from "./editorial.mjs";
+import { rarity, merit, revisions } from "./editorial.mjs";
 
 const encode = JSON.stringify;
 const fingerprint = config => createHash("sha256").update(encode(config)).digest("hex");
@@ -93,10 +93,10 @@ export function createVault(db, transaction) {
   return {
     available: () => db.prepare("SELECT count(*) n"+join+"WHERE "+status+"='ready'").get().n,
     families: (engine, environment) => db.prepare(`SELECT v.game,v.family,v.profile,v.run,count(*) available
-      FROM vault v WHERE v.engine=? AND v.revision=? AND v.conceptId IS NULL AND v.merit IS NOT NULL
+      FROM vault v WHERE v.engine=? AND v.revision IN (?,?) AND v.conceptId IS NULL AND v.merit IS NOT NULL
       ${environment ? "AND " + excludeMismatch : ""}
       GROUP BY v.game,v.family,v.profile,v.run ORDER BY v.game,v.family,v.profile,v.run`)
-        .all(engine, revision, ...(environment ? [environment] : [])),
+        .all(engine, ...revisions, ...(environment ? [environment] : [])),
     preflightFailed(config, expected, engine, environment) {
       return !!environment && !!failed.get(config.game, config.seed, preflightKey(config, expected), engine, environment);
     },
@@ -151,8 +151,8 @@ export function createVault(db, transaction) {
     list(params, balanced = false, engine, environment) {
       const clauses = [], values = [];
       if (engine !== undefined) {
-        clauses.push("v.engine=?", "v.revision=?");
-        values.push(engine, revision);
+        clauses.push("v.engine=?", "v.revision IN (?,?)");
+        values.push(engine, ...revisions);
       }
       if (environment) {
         clauses.push(excludeMismatch);
@@ -199,7 +199,7 @@ export function createVault(db, transaction) {
     },
     guard(config, concept, engine) {
       const v = db.prepare("SELECT conceptId,engine,revision FROM vault WHERE game=? AND seed=?").get(config.game, config.seed);
-      if (v && (!concept || v.conceptId !== concept || v.engine !== engine || v.revision !== revision)) conflict();
+      if (v && (!concept || v.conceptId !== concept || v.engine !== engine || !revisions.includes(v.revision))) conflict();
     },
   };
 }

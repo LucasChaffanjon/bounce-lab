@@ -11,9 +11,12 @@ import { createStore } from "../../scripts/creative/store.mjs";
 import { outputDirectory } from "../../scripts/paths.mjs";
 
 test("les images ciblent une conclusion vérifiée et des moments réellement observés", () => {
-  const config = { duration: 74, export: { fps: 30 } };
+  const config = { duration: 74, export: { fps: 30 }, physics: { schedule: { events: [
+    { id: "speed", type: "speed", start: 2640, end: 3480, from: 0.3, to: 0.5 },
+  ] } } };
   const frames = framePlan(config, {
-    end: { tick: 8519 }, applied: [{ id: "speed", type: "speed", tick: 2640, value: 0.5 }],
+    end: { tick: 8519 }, applied: [{ id: "speed", type: "speed", tick: 2640, value: 0.5 },
+      { id: "speed", type: "speed", tick: 3480, value: 0.3 }],
     insights: { moments: [{ type: "comeback", tick: 5895, color: 3 }, { type: "possibleSave", tick: 6000 }] },
     events: [{ type: "infection", tick: 781 }], annotations: [],
   });
@@ -22,7 +25,14 @@ test("les images ciblent une conclusion vérifiée et des moments réellement ob
   assert.deepEqual(frames.map(f => f.frame), frames.map(f => f.frame).toSorted((a, b) => a - b));
   assert.equal(frames.at(-1).frame, 2219);
   const moments = frames.flatMap(f => f.moments);
-  assert.deepEqual(moments.find(m => m.type === "physicsChange"), { type: "physicsChange", tick: 2640, property: "speed", value: 0.5 });
+  assert.deepEqual(moments.find(m => m.type === "physicsChange"),
+    { type: "physicsChange", tick: 2640, effectId: "speed", property: "speed", value: 0.5 });
+  assert.deepEqual(moments.find(m => m.type === "effectHud"),
+    { type: "effectHud", tick: 2760, effectId: "speed", property: "speed", label: "SPEED BOOST", secondsLeft: 6 });
+  assert.equal(moments.find(m => m.type === "beforeEffect").tick, 2580);
+  assert.equal(moments.find(m => m.type === "effectRestored").value, 0.3);
+  assert.ok(!framePlan({ ...config, physics: {} }, { events: [], applied: [], annotations: [] })
+    .some(f => f.moments.some(m => m.type === "effectHud")));
   assert.equal(frames.find(f => f.moments.some(m => m.type === "verifiedConclusion")).frame, 2130);
   assert.ok(moments.some(m => m.type === "comeback"));
   assert.ok(!moments.some(m => m.type === "possibleSave"));
@@ -90,7 +100,9 @@ test("une critique mock est persistée et un MP4 remplacé est refusé avant ext
   assert.equal(first.decision, "REJECT");
   assert.equal(first.visual, null);
   assert.equal(first.jobId, id);
-  assert.equal(first.version, 1);
+  assert.equal(first.version, 2);
+  assert.ok(!Object.hasOwn(first, "effectMotion"));
+  assert.ok(!first.reasons.some(r => r.code.startsWith("EFFECT_")));
   assert.equal(first.score.total, 0);
   assert.equal(Object.values(first.score.weights).reduce((a, b) => a + b), 100);
   assert.deepEqual(await critic(id, signal), first);

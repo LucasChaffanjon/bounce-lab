@@ -8,6 +8,9 @@ import preferences from "../../examples/editorial-preferences.json" with { type:
 export const presets = Object.freeze({ ...budgets, advanced: 2000, extreme: 5000, overnight: 20000 });
 export const mix = Object.freeze({ classic: 40, suspense: 30, rare: 20, experimental: 10 });
 export const revision = "009a-1";
+export const dynamicRevision = "2.13.1-dynamic";
+export const revisions = Object.freeze([revision, dynamicRevision]);
+const effectWeights = preferences.dynamicPhysics.weights;
 const invalid = () => { throw httpError(422, "Options de découverte invalides"); };
 const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const plain = o => !!o && Object.getPrototypeOf(o) === Object.prototype;
@@ -62,7 +65,7 @@ function families(data, game) {
 
 export function options(data, input, history = [], deferred) {
   const defaults = { preset: "standard", count: undefined, seed: randomUUID(), game: "auto",
-    profile: "auto", weights: mix, workers: 2, batchSize: 64, timeoutMs: 1800000 };
+    profile: "auto", effect: undefined, weights: mix, workers: 2, batchSize: 64, timeoutMs: 1800000 };
   if (!plain(input) || Object.keys(input).some(k => !Object.hasOwn(defaults, k))) invalid();
   const o = { ...defaults, ...input };
   const suggestion = chooseProfile(o.weights, history, deferred?.profile);
@@ -70,6 +73,8 @@ export function options(data, input, history = [], deferred) {
       typeof o.preset !== "string" || !Object.hasOwn(presets, o.preset) ||
       typeof o.seed !== "string" || !/^[a-zA-Z0-9_-]{1,60}$/.test(o.seed) ||
       !integer(o.timeoutMs, 1, 43200000) || !integer(o.workers, 1, 2) || !integer(o.batchSize, 8, 128)) invalid();
+  if (o.effect !== undefined && (o.profile !== "dynamic" || typeof o.effect !== "string" ||
+      !Object.hasOwn(effectWeights, o.effect))) invalid();
   const recent = history.slice(0, 10).map(p => p.game);
   const games = ["infection", "triangles", "hellyeah", "laser", "merge-arena"];
   const used = g => recent.filter(id => id === g || g === "infection" && family(id) === "infection").length;
@@ -86,20 +91,37 @@ export function options(data, input, history = [], deferred) {
     if (!["infection-mobile","infection-fast"].includes(o.game)) invalid();
     const bases=strata.filter(s=>s.config.physics.speed>=0.3);
     const event=(type,start,duration,to,transition="step")=>({type,start:start*120,end:(start+duration)*120,to,transition});
-    const patterns=[
-      [event("gravity",14,6,80,"linear")],
-      [event("speed",22,7,0.5),event("elasticity",47,5,0.98)],
-      [event("elasticity",10,4,0.96),event("gravity",30,8,50),event("speed",53,5,0.6,"linear")],
-    ];
-    strata=bases.flatMap(s=>patterns.map((pattern,i)=>{
+    const [gravityMin, gravityMax] = preferences.dynamicPhysics.gravitySeconds;
+    const patterns = [
+      ["d0", event("gravity",14,6,80,"linear")],
+      ["gravity-mid", event("gravity",26,Math.round((gravityMin+gravityMax)/2),180,"linear")],
+      ["gravity-high", event("gravity",40,gravityMax,300)],
+      ["speed", event("speed",22,7,0.5)],
+      ["elasticity", event("elasticity",32,7,0.86)],
+    ].filter(([, e]) => !o.effect || e.type === o.effect);
+    strata=bases.flatMap(s=>patterns.map(([name, e])=>{
       const config=structuredClone(s.config);
-      config.physics.schedule={version:1,events:pattern.map(e=>({...e,id:e.type,from:config.physics[e.type]}))};
-      return {...s,id:s.id+"-d"+i,config:data.validate(JSON.stringify(config),true)};
+      config.physics.schedule={version:1,events:[{...e,id:e.type,from:config.physics[e.type]}]};
+      return {...s,id:s.id+"-"+name,effect:e.type,config:data.validate(JSON.stringify(config),true)};
     }));
   }
   if (o.count === undefined) o.count = presets[o.preset];
   if (!integer(o.count, strata.length, presets[o.preset])) invalid();
-  return { ...o, decision, strata, minimum: Math.max(1, Math.floor(o.count / (2 * strata.length))) };
+  const effectBudgets = o.profile === "dynamic" ? allocateEffects(o, strata) : undefined;
+  return { ...o, decision, strata, minimum: Math.max(1, Math.floor(o.count / (2 * strata.length))),
+    ...(effectBudgets && { effectBudgets }) };
+}
+
+function allocateEffects(o, strata) {
+  const groups = Object.entries(Object.groupBy(strata, s => s.effect)).map(([effect, candidates]) => ({
+    effect, budget: candidates.length,
+    target: o.count * (o.effect ? 1 : effectWeights[effect] / 100),
+  }));
+  for (let allocated = strata.length; allocated < o.count; allocated++) {
+    const group = groups.toSorted((a,b) => (b.target-b.budget) - (a.target-a.budget))[0];
+    group.budget++;
+  }
+  return Object.fromEntries(groups.map(({effect, budget}) => [effect, budget]));
 }
 
 // First guarantee half the budget across all arms. Then use weighted fair allocation
@@ -114,9 +136,19 @@ function affinity(s, profile) {
 export function nextBatch(o, remaining) {
   const weight = s => 1 + affinity(s, o.profile) + s.points / (1000 * Math.max(1, s.valid)) +
     Math.min(0.5, 5 * s.valid / Math.max(1, s.n)) + (o.decision.recent.includes(s.config.game) ? 0 : 0.5);
-  const priority = s => s.n < o.minimum ? s.n - o.minimum : (s.n - o.minimum + 1) / weight(s);
-  const s = o.strata.toSorted((a,b) => priority(a) - priority(b))[0];
-  const chunk = s.n < o.minimum ? o.minimum - s.n : Math.ceil(o.minimum / 4);
+  let strata = o.strata, minimum = o.minimum;
+  if (o.effectBudgets) {
+    const groups = Object.entries(Object.groupBy(strata, s => s.effect)).map(([effect, candidates]) => ({
+      candidates, budget: o.effectBudgets[effect], used: candidates.reduce((n, s) => n + s.n, 0),
+    }));
+    const group = groups.filter(g => g.used < g.budget).sort((a,b) => a.used/a.budget - b.used/b.budget)[0];
+    strata = group.candidates;
+    remaining = Math.min(remaining, group.budget - group.used);
+    minimum = Math.max(1, Math.floor(group.budget / (2 * strata.length)));
+  }
+  const priority = s => s.n < minimum ? s.n - minimum : (s.n - minimum + 1) / weight(s);
+  const s = strata.toSorted((a,b) => priority(a) - priority(b))[0];
+  const chunk = s.n < minimum ? minimum - s.n : Math.ceil(minimum / 4);
   return { family: s.id, start: s.n, size: Math.min(o.batchSize, remaining, chunk) };
 }
 

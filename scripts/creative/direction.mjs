@@ -23,6 +23,7 @@ export async function proposeDirection(input, discoveries, provider, store, sign
       "Chaque option associe un jeu, une famille et un profil éditorial compatibles. Respecte les préférences locales. " +
       "Favorise la lisibilité et le suspense. N’anticipe ni gagnant ni résultat de diffusion.",
     input: { options, concepts, priorities: preferences.priorities,
+      dynamicPhysics: preferences.dynamicPhysics,
       preferences: ["Color Infection V1: four balls, prefer speed 0.3 when available.",
         "Color Infection V2: three to five balls near speed 0.3.", "Triangle Breaker is secondary."] },
   };
