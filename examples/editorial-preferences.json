@@ -12,6 +12,24 @@
     "gravitySeconds": [6, 12],
     "comment": "Préférence utilisateur pour les changements de gravité. La vitesse et l’élasticité sont moins perceptibles, car les collisions changent déjà naturellement les mouvements."
   },
+  "gameDesign": {
+    "priorities": [
+      "Privilégier les jeux physiques simples dans l’esprit de Color Infection V1, avec peu d’éléments et des adversaires faciles à distinguer.",
+      "Faire comprendre l’action et l’enjeu par l’image dès les premières secondes.",
+      "Chercher des affrontements lisibles, des retournements possibles, une progression spectaculaire et une conclusion satisfaisante.",
+      "Favoriser la multiplication progressive des balles déclenchée par le contact avec une cible ou une zone du rebord, tout en explorant d’autres mécaniques physiques simples."
+    ],
+    "avoid": ["Les chaînes de collecte et de dépôt et les scores intermédiaires difficiles à suivre."],
+    "feedback": [
+      {
+        "id": "relay-vault",
+        "title": "Relay Vault",
+        "decision": "rejected",
+        "positive": "Conclusion satisfaisante.",
+        "reasons": ["Règles difficiles à comprendre.", "Jeu difficile à suivre.", "Suspense insuffisant."]
+      }
+    ]
+  },
   "references": [
     {
       "videoId": "53eee369-9c93-4f05-9f1e-0cde87d4fa9b",

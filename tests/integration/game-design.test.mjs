@@ -54,7 +54,11 @@ test("livre un brouillon complet avec les preuves disponibles et le relit après
   assert.equal(proposal.production.ticksPerSecond, 120);
   assert.deepEqual(proposal.originality.gamesChecked, data.games.map(game => game.id));
   assert.ok(proposal.originality.humanReviewRequired);
-  assert.match(proposal.codexPrompt, /src\/games\/relay-vault\.js/);
+  assert.equal(proposal.evidence.preferences.gameDesign.feedback[0].decision, "rejected");
+  assert.equal(proposal.specification.mechanic, "multiply-on-hit");
+  assert.equal(proposal.specification.objective, "population-threshold");
+  assert.ok(proposal.specification.rules.length <= 3);
+  assert.match(proposal.codexPrompt, /src\/games\/split-rim\.js/);
   assert.match(proposal.codexPrompt, /worktree Git dédié/);
   assert.match(proposal.codexPrompt, /sans secrets/);
   assert.ok(proposal.specification.annotations.includes("IT'S A TIE!"));
@@ -71,7 +75,7 @@ test("Luna simulé utilise le registre commun et refuse les redondances et les c
   let reply = fixture;
   let calls = 0;
   const provider = createProvider({
-    BOUNCE_AI_PROVIDER: "openai", OPENAI_API_KEY: "synthetic", BOUNCE_AI_DAILY: "5",
+    BOUNCE_AI_PROVIDER: "openai", OPENAI_API_KEY: "synthetic", BOUNCE_AI_DAILY: "8",
   }, async (url, opts) => {
     calls++;
     assert.equal(String(url), "https://api.openai.com/v1/responses");
@@ -81,7 +85,18 @@ test("Luna simulé utilise le registre commun et refuse les redondances et les c
     assert.equal(body.text.format.name, "game_design");
     assert.equal(body.text.format.strict, true);
     assert.equal(body.tools, undefined);
-    assert.equal(JSON.parse(body.input).catalogue.length, data.games.length);
+    const { catalogue, evidence } = JSON.parse(body.input);
+    assert.equal(catalogue.length, data.games.length);
+    const { gameDesign } = evidence.preferences;
+    assert.deepEqual(gameDesign.feedback[0], {
+      id: "relay-vault", title: "Relay Vault", decision: "rejected", positive: "Conclusion satisfaisante.",
+      reasons: ["Règles difficiles à comprendre.", "Jeu difficile à suivre.", "Suspense insuffisant."],
+    });
+    assert.ok(gameDesign.priorities.some(priority => priority.includes("Color Infection V1")));
+    assert.match(body.instructions, /une piste physique d’une autre famille/);
+    const mechanics = body.text.format.schema.properties.mechanic.enum;
+    assert.ok(mechanics.includes("multiply-on-hit") && mechanics.includes("claim"));
+    assert.ok(!mechanics.includes("charge-and-bank"));
     assert.equal(store.checkedUsage().calls, calls);
     return Response.json({ object: "response", status: "completed", usage: { input_tokens: 1500, output_tokens: 750 },
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(reply) }] }] });
@@ -98,12 +113,18 @@ test("Luna simulé utilise le registre commun et refuse les redondances et les c
   await assert.rejects(design(), { status: 409, message: /trail-duel/ });
   reply = { ...fixture, mechanic: "convert", objective: "unanimity" };
   await assert.rejects(design(), { status: 409, message: /color-infection.*color-infection-v2/ });
+  reply = { ...fixture, title: "Relay-Vault" };
+  await assert.rejects(design(), { status: 409, message: /Relay Vault/ });
+  reply = { ...fixture, mechanic: "charge-and-bank" };
+  await assert.rejects(design(), { status: 422 });
+  reply = { ...fixture, rules: [...fixture.rules, "Règle supplémentaire."] };
+  await assert.rejects(design(), { status: 422 });
   reply = { ...fixture, command: "untrusted" };
   await assert.rejects(design(), { status: 422 });
   reply = { ...fixture, parameters: [{ id: "target", min: 6, max: 12, initial: 13, unit: "tokens" }] };
   await assert.rejects(design(), { status: 422 });
   await assert.rejects(design(), { status: 429 });
-  assert.equal(calls, 5);
+  assert.equal(calls, 8);
   assert.equal(count(), accepted);
   assert.equal(store.checkedUsage().reservedUsd, 0);
 });

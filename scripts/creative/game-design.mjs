@@ -25,9 +25,9 @@ const object = properties => ({ type: "object", properties, additionalProperties
 const schema = object({
   id: text, title: text, pitch: text,
   mechanic: oneOf(...new Set(Object.values(catalogueMechanics).map(([m]) => m)),
-    "charge-and-bank", "claim", "transfer", "link", "balance", "switch", "other"),
+    "multiply-on-hit", "claim", "transfer", "link", "balance", "switch", "other"),
   objective: oneOf("unanimity", "clear-targets", "escape", "one-remaining", "finish-line",
-    "score-threshold", "complete-pattern", "stabilize", "other"),
+    "population-threshold", "score-threshold", "complete-pattern", "stabilize", "other"),
   rules: list(text), progression: list(text), suspense: text, physics: text,
   parameters: list(object({ id: text, min: number, max: number, initial: number, unit: text })),
   events: list(object({ id: text, trigger: text, payload: list(text) })),
@@ -42,38 +42,39 @@ const production = {
 };
 
 const mockDraft = {
-  id: "relay-vault", title: "Relay Vault",
-  pitch: "Quatre balles chargent leurs jetons et les déposent dans un coffre dont l’entrée change après chaque dépôt.",
-  mechanic: "charge-and-bank", objective: "score-threshold",
+  id: "split-rim", title: "Split Rim",
+  pitch: "Deux couleurs rebondissent dans un cercle. Toucher la zone lumineuse du rebord ajoute une balle de sa couleur. La première couleur à huit balles gagne.",
+  mechanic: "multiply-on-hit", objective: "population-threshold",
   rules: [
-    "Quatre balles de couleurs distinctes jouent sans équipes. Franchir le disque blanc donne un jeton à une balle vide.",
-    "Une balle chargée marque en franchissant l’entrée active du coffre, puis perd son jeton.",
-    "Après un tick avec dépôt, l’entrée active avance d’un cran selon un cycle fixe de trois entrées.",
+    "Chaque couleur commence avec une balle. Toucher la zone du rebord quand elle brille ajoute une balle de la même couleur.",
+    "Après un contact réussi, la zone s’éteint brièvement, puis se rallume à mesure qu’elle tourne autour du rebord.",
+    "La première couleur à atteindre l’effectif cible gagne.",
   ],
-  progression: ["Afficher la charge portée dès le début.", "Afficher chaque dépôt et le score par couleur.",
-    "À un point de l’objectif, signaler la balle ou les balles à un dépôt de la victoire."],
-  suspense: "Le changement d’entrée après un dépôt ouvre une autre trajectoire aux poursuivants déjà chargés.",
-  physics: "Arène de (40,180) à (500,700), charge en (270,440), entrées en (120,300), (420,300) et (270,580). Balles de rayon 10, sans gravité, rebonds élastiques. Détecter les entrées sur les segments parcourus. Traiter les dépôts avant les charges.",
-  parameters: [{ id: "target-score", min: 6, max: 12, initial: 8, unit: "tokens" },
-    { id: "sensor-radius", min: 16, max: 32, initial: 24, unit: "px" }],
+  progression: ["Montrer les deux balles, la zone allumée et l’effectif cible réglé dès la première image.",
+    "Faire naître chaque balle près de l’impact dans un éclair de sa couleur. Montrer les effectifs par silhouettes.",
+    "À une balle de la victoire, souligner la silhouette manquante de l’équipe concernée."],
+  suspense: "La zone tourne et reste accessible aux deux couleurs. Une équipe moins nombreuse peut enchaîner des contacts au retour de la lumière et reprendre l’avantage.",
+  physics: "Cercle centré en (270,440), rayon 205. Balles de rayon 10, sans gravité, rebonds élastiques. L’arc de 45 degrés tourne à 0,7 rad/s. Garder le plus petit id par couleur si plusieurs impacts admissibles au même tick. Insérer les balles après les contacts.",
+  parameters: [{ id: "target-population", min: 6, max: 10, initial: 8, unit: "balls" },
+    { id: "rim-cooldown", min: 4, max: 6, initial: 5, unit: "seconds" }],
   events: [
-    { id: "token-charged", trigger: "Entrée dans le disque par une balle vide.", payload: ["ballId"] },
-    { id: "token-banked", trigger: "Entrée dans le coffre actif avec un jeton.", payload: ["ballId", "gate", "score"] },
-    { id: "gate-changed", trigger: "Après les dépôts du tick, si la partie continue.", payload: ["gate"] },
-    { id: "relay-finished", trigger: "Premier tick où le score cible est atteint.", payload: ["leaders"] },
+    { id: "ball-spawned", trigger: "Impact entrant sur l’arc allumé au début du tick.", payload: ["color", "parentId", "ballId"] },
+    { id: "rim-ready", trigger: "Fin du délai de recharge de l’arc.", payload: ["tick"] },
+    { id: "population-reached", trigger: "Premier tick où l’effectif cible est atteint.", payload: ["leaders", "counts"] },
   ],
-  telemetry: ["Nombre de jetons déposés par couleur et tick.", "Changements de tête et égalités.",
-    "Ticks sans dépôt. Tick terminal, scores et liste des couleurs à l’objectif."],
-  seeds: "Placer les balles à y=510, x=125, 220, 320, 415. Tirer un angle et une vitesse de 130 à 170 px/s via engine.random, dans l’ordre des balles. Reset rembobine. Rendu et télémétrie sans tirage.",
+  telemetry: ["Effectifs par couleur aux ticks de naissance.", "Changements de tête et égalités.",
+    "Durées sans naissance et tick de la première multiplication.", "Tick terminal et effectifs finaux."],
+  seeds: "Placer les balles à x=190 et 350, y=440. Tirer leur angle initial à 155 px/s et la phase de l’arc via engine.random. Chaque nouvelle balle repart vers le centre sans tirage. Reset rembobine.",
   ending: {
-    trigger: "Après tous les dépôts du tick, au moins une couleur atteint le score cible. Figer les scores et le coffre, conserver l’animation.",
-    tie: "Si plusieurs couleurs atteignent la cible au premier tick terminal, annoncer un ex æquo.",
-    invariant: "Chaque point correspond à un jeton débité. Le résultat terminal correspond aux scores de ce tick et n’est émis qu’une fois.",
+    trigger: "Après les naissances du tick, une couleur atteint l’effectif cible. Les balles continuent de rebondir pendant la célébration.",
+    tie: "Si les deux couleurs atteignent la cible au même tick, annoncer un ex æquo.",
+    invariant: "Chaque balle ajoutée correspond à un impact admissible. Le résultat est émis une fois et les effectifs restent fixes ensuite.",
   },
-  annotations: ["BANK TOKENS TO WIN!", "GATE SWITCH!", "ONE TOKEN TO WIN!", "PURPLE WINS!", "IT'S A TIE!"],
-  tests: ["Un jeton par entrée et un point par jeton, même à grande vitesse.",
-    "Deux dépôts simultanés comptent face à la même entrée. Un seul basculement par tick.",
-    "Fin simultanée reconnue comme ex æquo. Une seed sans fin admissible est rejetée."],
+  annotations: ["HIT THE LIGHT. MAKE A BALL!", "FIRST TO 8 BALLS!", "ONE BALL TO WIN!", "PURPLE WINS!", "IT'S A TIE!"],
+  tests: ["Vérifier sur les premières images que le contact et la naissance se lisent sans compteur.",
+    "Un impact lance une seule naissance, même à grande vitesse. Un arc éteint ne déclenche rien.",
+    "Deux impacts de couleurs opposées sur le même tick peuvent conclure à égalité.",
+    "Écarter les seeds sans conclusion dans la fenêtre ou avec de longues périodes sans action."],
 };
 
 const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -101,13 +102,16 @@ function checkDraft(draft, catalogue) {
     items.every(item => slug.test(item.id) && item.id.length <= 40);
   if (!valid(draft, schema) || !slug.test(draft.id) || draft.id.length > 40 ||
       !label.test(draft.title.toUpperCase()) || !draft.annotations.every(line => label.test(line)) ||
-      draft.rules.length < 2 || draft.progression.length < 2 ||
+      draft.rules.length < 2 || draft.rules.length > 3 || draft.progression.length < 2 ||
       !distinctIds(draft.parameters) || !distinctIds(draft.events) ||
       draft.parameters.some(p => p.min > p.initial || p.initial > p.max)) {
     throw httpError(422, "Cahier des charges invalide");
   }
 
   const identity = [draft.title, draft.id].map(normalize);
+  const rejected = preferences.gameDesign.feedback.find(feedback => feedback.decision === "rejected" &&
+    [feedback.title, feedback.id].some(name => identity.includes(normalize(name))));
+  if (rejected) throw httpError(409, "Concept écarté par la préférence éditoriale — " + rejected.title);
   const matches = catalogue.filter(game =>
     [game.id, game.name, game.title].some(name => identity.includes(normalize(name))) ||
     (game.description && normalize(draft.pitch) === normalize(game.description)) ||
@@ -144,6 +148,7 @@ export async function designGame(input, data, store, provider, signal) {
     ...store.gameDesignEvidence(),
     preferences: {
       priorities: preferences.priorities, dynamicPhysics: preferences.dynamicPhysics,
+      gameDesign: preferences.gameDesign,
       reference: preferences.references.map(({ rating, comment, style }) => ({ rating, comment, style })).slice(0, 3),
     },
   };
@@ -151,6 +156,9 @@ export async function designGame(input, data, store, provider, signal) {
     schema, input: { catalogue, evidence, production },
     instructions: "Propose un mode original de Bounce Lab, sans code, sans ressource externe, règles simples et concept différent du catalogue. " +
       "Déclare la mécanique et l’objectif réels avec les valeurs du schéma, même si cela révèle une redondance. " +
+      "Applique evidence.preferences.gameDesign. Écarte les concepts rejetés et leurs variantes de collecte et de dépôt. " +
+      "Compare une piste de multiplication par impact et une piste physique d’une autre famille. Retiens une seule piste selon la lisibilité des premières secondes, le suspense et la qualité de la fin. " +
+      "Donne au plus trois règles. Décris dans la progression le premier geste visible qui explique l’enjeu, puis la montée de tension. " +
       "Garde le style des données éditoriales sans déduire de performance TikTok ni de causalité des scores ou critiques. " +
       "Décris en français une boucle qui progresse, un retournement possible, la physique à 120 Hz, les paramètres, événements et leurs champs, " +
       "la télémétrie, les seeds, la vraie fin et le cas d’égalité. La fin doit découler des règles et les seeds hors fenêtre sont rejetées. " +

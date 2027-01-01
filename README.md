@@ -33,7 +33,9 @@ $saved = Invoke-RestMethod "$base/creative/game-designs/$($proposal.id)" -Header
 $saved.codexPrompt
 ```
 
-Le mock propose **Relay Vault**. Une Factory déjà configurée pour GPT-6 Luna produit un nouveau cahier des charges avec Structured Outputs et réserve une tentative sur le registre IA commun. Les brouillons validés sont enregistrés dans `renders/creative/factory.sqlite` et relus par identifiant. La Factory refuse les identités et les couples mécanique–objectif déjà répertoriés. Ce contrôle repose sur la classification déclarée et le catalogue local. La similarité de deux variantes et l’anglais des textes restent à vérifier en revue humaine.
+Depuis V2.14.1, le mock propose **Split Rim**. Les contacts avec la zone lumineuse du rebord font apparaître progressivement de nouvelles balles. La mémoire éditoriale consigne le rejet de Relay Vault et privilégie les affrontements physiques lisibles dès les premières secondes. Luna compare une piste de multiplication à une autre mécanique physique avant de proposer un brouillon.
+
+Une Factory déjà configurée pour GPT-6 Luna produit un nouveau cahier des charges avec Structured Outputs et réserve une tentative sur le registre IA commun. Les brouillons validés sont enregistrés dans `renders/creative/factory.sqlite` et relus par identifiant. La Factory refuse l’identité des concepts écartés ainsi que les identités et les couples mécanique–objectif du catalogue. Ce contrôle repose sur les identités et la classification déclarées. La similarité de deux variantes et l’anglais des textes restent à vérifier en revue humaine.
 
 Chaque cahier des charges fixe les règles, la progression, les paramètres, les événements, la télémétrie, les seeds, la vraie fin et les tests. La norme de production exige une vraie fin sur les ticks de 65 à 87 s, trois secondes de célébration animée et une vidéo verticale de 90 s maximum. Les durées et la lisibilité sont à vérifier après implémentation.
 
