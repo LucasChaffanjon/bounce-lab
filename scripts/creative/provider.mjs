@@ -52,13 +52,13 @@ function request({ values, input, instructions, name, schema, images }, policy) 
   return payload;
 }
 
-function parse(response, invalid) {
+function parse(response, invalid, maxBytes = 4096) {
   if (response?.output?.some(item => item.content?.some(part => part.type === "refusal"))) {
     throw httpError(422, "Proposition refusée par le fournisseur");
   }
   if (response?.status !== "completed") throw httpError(502, "Réponse IA incomplète");
   try {
-    if (typeof response.output_text !== "string" || Buffer.byteLength(response.output_text) > 4096) throw Error();
+    if (typeof response.output_text !== "string" || Buffer.byteLength(response.output_text) > maxBytes) throw Error();
     return JSON.parse(response.output_text);
   } catch { throw httpError(422, invalid); }
 }
@@ -107,7 +107,7 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
       if ([input, output].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000) && input > 0) {
         store.settle(id, input, output, cost(policy, input, output));
       }
-      return parse(response, spec.images ? "Analyse visuelle invalide" : "Plan créatif invalide");
+      return parse(response, spec.images ? "Analyse visuelle invalide" : "Plan créatif invalide", spec.maxResponseBytes);
     }
   }
   return {
@@ -129,6 +129,10 @@ export function createProvider(env = {}, transport = globalThis.fetch) {
       }, store, signal, policy.retries);
     },
     direction: (spec, store, signal) => complete(spec, store, signal, 0),
+    gameDesign(spec, store, signal) {
+      if (policy.model !== "gpt-6-luna") throw httpError(503, "La conception de jeux requiert gpt-6-luna");
+      return complete({ ...spec, name: "game_design", maxResponseBytes: 8192 }, store, signal, 0);
+    },
     critique(spec, store, signal) {
       if (policy.model !== "gpt-6-luna") throw httpError(503, "La critique visuelle requiert gpt-6-luna");
       return complete({ ...spec, name: "video_critique" }, store, signal, 0);

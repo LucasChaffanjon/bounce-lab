@@ -9,6 +9,7 @@ import { openStore } from "./creative/store.mjs";
 import { readRequest, menu, buildPlan, validatePlan } from "./creative/plan.mjs";
 import { proposeDirection } from "./creative/direction.mjs";
 import { createCritic } from "./creative/critique.mjs";
+import { designGame } from "./creative/game-design.mjs";
 import { createSearchService } from "./intelligence/service.mjs";
 import { discoveryService } from "./intelligence/discovery.mjs";
 
@@ -153,6 +154,24 @@ export async function startFactory({ token, port = 8787, worker, provider = crea
         pending.add(task);
         try { return send(200, await task); }
         finally { pending.delete(task); }
+      }
+      if (method === "POST" && url === "/creative/game-designs") {
+        const text = await body(req);
+        let input;
+        try { input = JSON.parse(text); } catch { throw httpError(400, "JSON illisible"); }
+        const task = designGame(input, data, history, provider, shutdown.signal);
+        pending.add(task);
+        try {
+          const proposal = await task;
+          res.setHeader("Location", "/creative/game-designs/" + proposal.id);
+          return send(201, proposal);
+        } finally { pending.delete(task); }
+      }
+      const design = /^\/creative\/game-designs\/([a-f0-9-]{36})$/.exec(url);
+      if (method === "GET" && design) {
+        if (!history) throw httpError(503, "Historique créatif indisponible");
+        const proposal = history.gameDesign(design[1]);
+        if (proposal) return send(200, proposal);
       }
       if (url.startsWith("/discoveries") || url.startsWith("/vault")) {
         if (!history?.vault) throw httpError(503, "Seed Vault indisponible");

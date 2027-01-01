@@ -36,6 +36,7 @@ export function createStore(file) {
         jobId TEXT NOT NULL, version INTEGER NOT NULL, provider TEXT NOT NULL, sha256 TEXT NOT NULL,
         report TEXT NOT NULL, PRIMARY KEY(jobId, version, provider, sha256)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS game_designs (id TEXT PRIMARY KEY, proposal TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS sequences (mode TEXT PRIMARY KEY, next INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS selections (
         searchId TEXT PRIMARY KEY, conceptId TEXT, createdAt TEXT, options TEXT,
@@ -122,6 +123,35 @@ export function createStore(file) {
       const { changes } = db.prepare("INSERT INTO video_critiques VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING")
         .run(report.jobId, report.version, report.provider, report.sha256, JSON.stringify(report));
       return changes ? report : this.critique(report.jobId, report.version, report.provider, report.sha256);
+    },
+    gameDesignEvidence() {
+      const scores = db.prepare(`
+        SELECT v.game,v.revision,v.total AS legacy,json_extract(e.report,'$.score.total') AS editorial
+        FROM vault v LEFT JOIN editorial_scores e ON e.candidate=v.id AND e.version=2
+        WHERE v.merit IS NOT NULL ORDER BY v.rowid DESC LIMIT 8
+      `).all().map(row => ({ ...row }));
+      const critiques = db.prepare(`
+        SELECT c.jobId,c.version,c.report,coalesce(json_extract(j.config,'$.game'),p.game) AS game
+        FROM video_critiques c LEFT JOIN factory_jobs j ON j.id=c.jobId LEFT JOIN plans p ON p.jobId=c.jobId
+        WHERE c.rowid IN (SELECT max(rowid) FROM video_critiques GROUP BY jobId ORDER BY max(rowid) DESC LIMIT 6)
+        ORDER BY c.rowid DESC
+      `).all().map(({ jobId, version, game, report }) => {
+        const { decision, reasons, score, sourceScores, technical, visual } = JSON.parse(report);
+        return { jobId, version, game, decision: decision ?? null, score: score?.total ?? null,
+          legacy: sourceScores?.legacy?.total ?? null, editorial: sourceScores?.editorial?.total ?? null,
+          outcomeVerified: technical?.outcomeVerified ?? null,
+          hasVisualReview: Boolean(visual), reasons: (reasons ?? []).map(reason => reason.code)
+            .filter(code => /^[A-Z_]{1,40}$/.test(code)).slice(0, 6) };
+      });
+      return { scores, critiques };
+    },
+    saveGameDesign(proposal) {
+      db.prepare("INSERT INTO game_designs VALUES (?,?)").run(proposal.id, JSON.stringify(proposal));
+      return proposal;
+    },
+    gameDesign(id) {
+      const row = db.prepare("SELECT proposal FROM game_designs WHERE id=?").get(id);
+      return row && JSON.parse(row.proposal);
     },
     close: () => db.close(),
     usage, checkedUsage,

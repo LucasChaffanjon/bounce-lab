@@ -20,6 +20,29 @@ Le précontrôle Node et navigateur refuse une simulation divergente avant l’e
 
 Studio local de vidéos verticales (9:16) avec moteur Canvas 2D, Web Audio, export WebM dans le navigateur et production MP4 en ligne de commande.
 
+## V2.14 — Conception de jeux
+
+L’agent de conception prépare un cahier des charges et un prompt Codex. Il utilise le catalogue Vite, la [mémoire éditoriale](examples/editorial-preferences.json), jusqu’à huit scores récents du Seed Vault et les six dernières critiques disponibles par travail distinct. Les scores éditoriaux et historiques restent distincts. Les constats d’une critique sans analyse visuelle restent signalés comme tels.
+
+Avec la Factory en mode mock et `Send-BounceJson` défini comme en V2.8, créer puis relire un brouillon.
+
+```powershell
+if ((Invoke-RestMethod "$base/status" -Headers $h).providerMode -ne 'mock') { throw 'Factory hors mode mock' }
+$proposal = Send-BounceJson 'creative/game-designs' @{}
+$saved = Invoke-RestMethod "$base/creative/game-designs/$($proposal.id)" -Headers $h
+$saved.codexPrompt
+```
+
+Le mock propose **Relay Vault**. Une Factory déjà configurée pour GPT-6 Luna produit un nouveau cahier des charges avec Structured Outputs et réserve une tentative sur le registre IA commun. Les brouillons validés sont enregistrés dans `renders/creative/factory.sqlite` et relus par identifiant. La Factory refuse les identités et les couples mécanique–objectif déjà répertoriés. Ce contrôle repose sur la classification déclarée et le catalogue local. La similarité de deux variantes et l’anglais des textes restent à vérifier en revue humaine.
+
+Chaque cahier des charges fixe les règles, la progression, les paramètres, les événements, la télémétrie, les seeds, la vraie fin et les tests. La norme de production exige une vraie fin sur les ticks de 65 à 87 s, trois secondes de célébration animée et une vidéo verticale de 90 s maximum. Les durées et la lisibilité sont à vérifier après implémentation.
+
+Pour une phase ultérieure, lancer Codex sur décision humaine depuis une révision approuvée, dans un dépôt jetable indépendant avec un worktree et une branche de travail dédiés. Préparer les dépendances hors exécution, puis isoler le processus du réseau, des secrets, des identifiants Git, de l’espace principal et de la base Factory. Transmettre uniquement le cahier des charges et le code approuvé. Récupérer le diff et les résultats des tests pour revue humaine avant intégration. La route actuelle produit uniquement des données et ne déclenche aucun développement ni merge.
+
+```powershell
+npm.cmd run test:game-design
+```
+
 ## V2.13.1 — Gravité dynamique
 
 La [mémoire éditoriale](examples/editorial-preferences.json) enregistre la préférence pour la gravité. Une nouvelle recherche dynamique répartit les essais entre gravité (70 %), vitesse (20 %) et élasticité (10 %), sous réserve du minimum d’un essai par famille. Les profils classiques et leur répartition restent disponibles. Les effets de gravité durent 6, 9 ou 12 secondes, puis le calendrier restaure la valeur de départ. Le bandeau anglais affiche le nom de l’effet et les secondes restantes.
