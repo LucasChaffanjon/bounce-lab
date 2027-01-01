@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import base from "../../examples/plinko-65s.json" with { type: "json" };
 import { family } from "../../src/core/outcome.js";
+import { swarmId } from "../../src/core/swarm-settings.js";
 import { httpError } from "../jobs.mjs";
 import { budgets } from "./search.mjs";
 import preferences from "../../examples/editorial-preferences.json" with { type:"json" };
@@ -48,6 +49,14 @@ function families(data, game) {
   if (game === "infection" || game === "color-infection-v2") {
     for (const collisions of [true, false]) add(collisions ? "v2-on" : "v2-off", "color-infection-v2",
       { count: 8, gravity: 10, speed: 0.3, collisions }, !collisions);
+  }
+  if (game === swarmId) {
+    for (const collisions of [true, false]) {
+      add(collisions ? "swarm-on" : "swarm-off", game, {
+        count: 1, gravity: 0, speed: 1, collisions, ballSize: 20,
+        swarmArcDegrees: collisions ? 24 : 28, swarmTarget: 50,
+      }, !collisions);
+    }
   }
   if (!list.length) {
     if (!data.games.some(g => g.id === game) || family(game) === "open") invalid();

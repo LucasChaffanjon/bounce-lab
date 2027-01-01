@@ -15,6 +15,7 @@ const catalogueMechanics = {
   "trail-duel": ["avoid-hazard", "one-remaining"], plinko: ["deflect", "free-play"],
   magnet: ["attract", "free-play"], "rhythm-bounce": ["sync-to-score", "free-play"],
   "wall-melody": ["sync-to-score", "free-play"],
+  "swarm-rush": ["multiply-on-hit", "collective-population-threshold"],
 };
 
 const text = { type: "string" };
@@ -27,7 +28,7 @@ const schema = object({
   mechanic: oneOf(...new Set(Object.values(catalogueMechanics).map(([m]) => m)),
     "multiply-on-hit", "claim", "transfer", "link", "balance", "switch", "other"),
   objective: oneOf("unanimity", "clear-targets", "escape", "one-remaining", "finish-line",
-    "population-threshold", "score-threshold", "complete-pattern", "stabilize", "other"),
+    "population-threshold", "collective-population-threshold", "score-threshold", "complete-pattern", "stabilize", "other"),
   rules: list(text), progression: list(text), suspense: text, physics: text,
   parameters: list(object({ id: text, min: number, max: number, initial: number, unit: text })),
   events: list(object({ id: text, trigger: text, payload: list(text) })),

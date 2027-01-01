@@ -1,3 +1,5 @@
+import { swarmId } from "./swarm-settings.js";
+
 // Read-only interpretation shared by the search workers and the encoder.
 // A legacy winner pointer can be a placeholder in collective objectives.
 export const gamesEN = {
@@ -7,13 +9,14 @@ export const gamesEN = {
   obstacle: "Obstacle Race", hellyeah: "Barrier Race", laser: "Laser Survivor",
   knockout: "Last Ball Standing", "trail-duel": "Trail Duel", plinko: "Plinko",
   magnet: "Magnetic Bowl", "rhythm-bounce": "Rhythm Bounce", "wall-melody": "Wall Melody",
+  [swarmId]: "Swarm Rush",
 };
 
 export function family(id) {
   if (["color-infection", "color-infection-v2"].includes(id)) return "infection";
   if (["laser", "knockout", "trail-duel"].includes(id)) return "survival";
   if (["hellyeah", "obstacle"].includes(id)) return "race";
-  if (["spiral", "cascade", "glass-break", "merge-arena", "triangles", "escape"].includes(id)) return "objective";
+  if (["spiral", "cascade", "glass-break", "merge-arena", "triangles", "escape", swarmId].includes(id)) return "objective";
   return "open";
 }
 
@@ -25,6 +28,11 @@ export function outcome(e, tick) {
   const kind = family(id);
   const ball = e.winner;
   const goal = label => ({ tick, kind, label });
+  if (id === swarmId) {
+    const target = e.swarm.target;
+    return e.swarm.finishedAt !== null && !ball && e.balls.length === target && e.balls.every(b => b.alive)
+      ? { ...goal("TARGET REACHED!"), population: e.balls.length, target } : null;
+  }
   if (kind === "infection") {
     if (!e.infectionFinished) return null;
     const winner = e.winningColorId;
@@ -63,7 +71,7 @@ export function drawEnglishHud(e, c) {
   const infection = family(id) === "infection";
   const end = e.videoOutcome;
   const seconds = e.elapsed.toFixed(1) + "s";
-  const arena = infection || family(id) === "survival" || id === "merge-arena";
+  const arena = infection || family(id) === "survival" || id === "merge-arena" || id === swarmId;
   const top = arena ? 121 : 42;
   c.save();
   c.textAlign = arena ? "center" : "left";
@@ -71,12 +79,13 @@ export function drawEnglishHud(e, c) {
   c.fillStyle = "#f4f8ff";
   c.font = arena ? "800 26px system-ui" : "700 20px system-ui";
   const title = infection ? "WHICH COLOR WILL TAKE OVER?" : gamesEN[id].toUpperCase();
-  c.fillText(title, arena ? 260 : 24, top, 406);
+  c.fillText(title, arena ? 260 : 24, id === swarmId ? 91 : top, 406);
   c.font = arena ? "bold 18px system-ui" : "bold 14px system-ui";
   c.fillStyle = "#a9c5e9";
   const status = infection ? (end ? "100% INFECTED" : new Set(active.map(b => b.colorId)).size + " COLORS LEFT")
     : active.length + " BALLS";
-  c.fillText(status + "   /   " + seconds, arena ? 260 : 24, top + (arena ? 33 : 24), 394);
+  c.fillText(id === swarmId ? seconds : status + "   /   " + seconds,
+    arena ? 260 : 24, id === swarmId ? 118 : top + (arena ? 33 : 24), 394);
   if (end) {
     c.textAlign = "center";
     const age = Math.max(0, e.elapsed - end.tick / 120);

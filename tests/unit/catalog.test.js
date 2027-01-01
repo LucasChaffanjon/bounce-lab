@@ -4,9 +4,9 @@ import { buildCatalog } from "../../src/catalog.js";
 const modules = import.meta.glob("../../src/games/*.js", { eager: true });
 const games = buildCatalog(modules);
 
-test("les 18 modules sont tous disponibles et ont un identifiant unique", () => {
-  expect(Object.keys(modules)).toHaveLength(18);
-  expect(games).toHaveLength(18);
+test("les 19 modules sont tous disponibles et ont un identifiant unique", () => {
+  expect(Object.keys(modules)).toHaveLength(19);
+  expect(games).toHaveLength(19);
   for (const game of games) {
     expect(game.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(game.name.trim()).toBeTruthy();

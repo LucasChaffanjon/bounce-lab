@@ -1,4 +1,5 @@
 import { winnerText } from "./outcome.js";
+import { swarmId } from "./swarm-settings.js";
 export function backdrop(e,c) {
   const { background,highlight,accent }=e.presentation.style;
   const gradient=c.createRadialGradient(270,430,10,270,430,565);
@@ -54,6 +55,9 @@ export function presentationHud(e,c) {
         text(a.text,769,27+2*Math.sin(age*5),accent);
       }
     }
+  } else if (e.mode.id === swarmId) {
+    text(p.title,84,25);
+    text(e.elapsed.toFixed(1)+"s",116,16,accent,"Arial");
   } else {
     text(p.title,84,25);
     const remaining=e.blocks?.filter(b=>b.hp>0).length;

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "game": "swarm-rush",
+  "seed": "swarm-studio-10",
+  "duration": 70,
+  "physics": {
+    "count": 1,
+    "gravity": 0,
+    "speed": 1.1,
+    "elasticity": 1,
+    "ballSize": 20,
+    "growth": 12,
+    "rotation": 0,
+    "collisions": true,
+    "swarmTarget": 50,
+    "swarmArcDegrees": 24
+  },
+  "visual": { "trails": true },
+  "audio": {
+    "audioMode": "bounce",
+    "volume": 0.16,
+    "instrument": "sine",
+    "notes": "",
+    "musicPreset": "custom",
+    "sample": null
+  },
+  "rhythmTrack": null,
+  "export": {
+    "profile": "fullhd30",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "format": "webm",
+    "videoCodec": "vp8",
+    "audioCodec": "opus",
+    "sampleRate": 48000,
+    "videoBitrate": 9000000,
+    "audioBitrate": 128000
+  }
+}

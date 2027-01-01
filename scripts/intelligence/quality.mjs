@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { observe, HZ } from "../../src/core/telemetry.js";
+import { swarmDefaults, swarmId } from "../../src/core/swarm-settings.js";
 
 const clamp = x => Math.max(0, Math.min(1, x));
 const mean = a => a.reduce((sum, n) => sum + n, 0) / Math.max(1, a.length);
@@ -17,6 +18,12 @@ export function similarity(c, other) {
   if (c.game !== other.game) return 0;
   if (c.seed === other.seed) return 1;
   const a = c.physics, b = other.physics;
+  if (c.game === swarmId) {
+    const gap = (key, span) => clamp(Math.abs((a[key] ?? swarmDefaults[key]) - (b[key] ?? swarmDefaults[key])) / span);
+    return 1 - (0.25 * gap("swarmTarget", 20) + 0.25 * gap("swarmArcDegrees", 24) +
+      0.2 * gap("speed", 0.4) + 0.15 * gap("ballSize", 8) +
+      0.1 * Number(a.collisions !== b.collisions) + 0.05 * Number(c.visual.trails !== other.visual.trails));
+  }
   const distance = Math.min(1, Math.abs(a.count - b.count) / 4) * 0.25 +
     Math.min(1, Math.abs(a.speed - b.speed) / 0.4) * 0.2 +
     Math.min(1, Math.abs(a.gravity - b.gravity) / 60) * 0.15 +
@@ -53,7 +60,7 @@ export function score(t, nearest = 0) {
   const coverage = mean(parts.map(part => Number(part.some(b => b.changes))));
   const density = mean(bins.map(meaningful));
   const suspense = tension(t);
-  const readability = clamp(1 - Math.max(0, t.participants - 4) / 28);
+  const readability = clamp(1 - Math.max(0, (t.spawned === undefined ? t.participants : mean(bins.map(b => b.active))) - 4) / 28);
   const raw = {
     opening: 15 * mean(bins.slice(0, 3).map(activity)),
     regularity: 20 * (0.8 * mean(bins.map(activity)) + 0.2 * readability),

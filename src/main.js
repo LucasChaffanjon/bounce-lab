@@ -7,6 +7,7 @@ import { generateSeed, resolveSeed } from "./core/random.js";
 import { Engine } from "./core/engine.js";
 import { AudioEngine } from "./core/audio.js";
 import { renderConfiguration } from "./core/recorder.js";
+import { swarmId, swarmDefaults, swarmRanges } from "./core/swarm-settings.js";
 
 const icons = {
   grow: "◉",
@@ -23,9 +24,11 @@ const icons = {
   laser: "⟋",
   "rhythm-bounce": "♫",
   "wall-melody": "▣",
+  [swarmId]: "◔",
 };
 const defaultNotes = "B4 C#5 D5 F#5 E5 F#5 A4 B4 C#5 D5 C#5 E5 F#5";
 const settings = {
+  ...swarmDefaults,
   count: 5,
   gravity: 220,
   speed: 1,
@@ -62,6 +65,10 @@ ${range("count", "Nombre de balles", 1, 2560, 1)}${range(
   45,
   1
 )}${range("rotation", "Rotation", 0, 4, 0.1)}
+<div id="swarm-settings" hidden>
+${range("swarmArcDegrees", "Largeur de l’arc lumineux (°)", ...swarmRanges.swarmArcDegrees)}
+${range("swarmTarget", "Population cible", ...swarmRanges.swarmTarget)}
+</div>
 <label class="switch">Collisions entre balles <input type="checkbox" id="collisions" checked></label><label class="switch">Traînées lumineuses <input type="checkbox" id="trails" checked></label><div class="eyebrow">SON & MUSIQUE</div><div class="field" id="rhythmTrackField"><div class="field-head">Partition rythmique (modes musicaux)</div><select id="rhythmTrack"></select><div class="notice">Ajoute tes morceaux dans <code>public/rhythm-tracks.json</code> : BPM, notes, voix et positions des impacts et option <code>wall</code> pour Wall Melody.</div></div><div class="field"><div class="field-head">Mode audio</div><select id="audioMode"><option value="bounce">Bruit de rebond</option><option value="melody">Mélodie (1 note / rebond)</option><option value="sample">Son personnalisé (.mp3/.wav)</option><option value="off">Silence</option></select></div><div class="field"><div class="field-head">Instrument</div><select id="instrument"><option value="sine">Doux</option><option value="triangle">Cloche</option><option value="square">Rétro</option><option value="sawtooth">Synthé</option></select></div><div class="field"><div class="field-head">Bibliothèque musicale</div><select id="musicPreset"><option value="custom">Personnalisée (saisie libre)</option></select><div class="notice">Choisis une mélodie enregistrée dans <code>public/musics.json</code>. Les notes restent modifiables.</div></div><div class="field"><div class="field-head">Notes anglo-saxonnes</div><textarea spellcheck="false" id="notes">${defaultNotes}</textarea><div class="notice">Exemple : C4 D4 E4 F#4 G4. Une note est jouée à chaque rebond ; les silences et durées ne sont pas interprétés.</div></div><div class="field"><div class="field-head">Importer un son</div><input type="file" id="sample" accept="audio/*"><div class="notice" id="sample-status">Aucun fichier chargé</div></div>${range(
   "volume",
   "Volume",
@@ -103,6 +110,16 @@ let loadedRef = null;
 let recording = false;
 const status = (t) => (document.querySelector("#status").textContent = t);
 const controls = document.querySelector(".controls");
+function swarmCelebrated() {
+  return current.id === swarmId && engine.swarm.finishedAt !== null &&
+    engine.elapsed - engine.swarm.finishedAt >= 3 - 1e-8;
+}
+engine.afterRender = () => {
+  if (!engine.running || !swarmCelebrated()) return;
+  engine.setRunning(false);
+  document.querySelector("#play").textContent = "▶ Démarrer";
+  status("Population cible atteinte !");
+};
 controls.querySelector(".control-top").insertAdjacentHTML("afterend", `
   <div class="field">
     <div class="field-head"><label for="seed">Seed</label></div>
@@ -165,6 +182,18 @@ function menu() {
   }
 }
 function select() {
+  const swarm = current.id === swarmId;
+  document.querySelector("#swarm-settings").hidden = !swarm;
+  for (const key of ["count", "gravity", "growth", "rotation"]) {
+    document.getElementById(key).closest(".field").hidden = swarm;
+  }
+  if (swarm) {
+    for (const [key, value] of Object.entries(swarmDefaults)) {
+      settings[key] ??= value;
+      document.getElementById(key).value = settings[key];
+      document.getElementById(key + "-value").textContent = settings[key];
+    }
+  }
   if (current.competitive && settings.count < 2) {
     settings.count = 2;
     document.querySelector("#count").value = 2;
@@ -191,13 +220,19 @@ for (const el of document.querySelectorAll("input[type=range]")) {
       el.value = 2;
       document.getElementById(`${key}-value`).textContent = "2";
     }
-    if (!recording && ["count", "ballSize"].includes(key)) engine.reset();
+    if (!recording && (["count", "ballSize"].includes(key) ||
+        current.id === swarmId && (["speed", "elasticity"].includes(key) || Object.hasOwn(swarmRanges, key)))) {
+      engine.reset();
+    }
   });
 }
 for (const key of ["collisions", "trails"])
   document
     .getElementById(key)
-    .addEventListener("change", (e) => (settings[key] = e.target.checked));
+    .addEventListener("change", (e) => {
+      settings[key] = e.target.checked;
+      if (!recording && current.id === swarmId && key === "collisions") engine.reset();
+    });
 // Chargement de la bibliothèque depuis public/musics.json.
 // Chaque ajout dans ce JSON apparaîtra automatiquement dans le menu.
 const presets = [];
@@ -289,6 +324,7 @@ async function play() {
       status("Audio non disponible : " + err.message);
     }
     if (recording) return;
+    if (swarmCelebrated()) engine.reset();
     engine.setRunning(true);
     document.querySelector("#play").textContent = "Ⅱ Pause";
     status("Simulation en cours.");

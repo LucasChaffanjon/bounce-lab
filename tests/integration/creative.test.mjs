@@ -47,11 +47,11 @@ test("plafonds Luna de 10 appels par jour, 300 par mois et 5 USD", t => {
   }
 });
 
-test("mock déterministe, 18 jeux réels, séquences différentes et choix propres à chaque mode", t => {
+test("mock déterministe, 19 jeux réels, séquences différentes et choix propres à chaque mode", t => {
   const store = ledger(t);
   const games = new Set();
   const provider = createProvider({ OPENAI_API_KEY: fakeKey }, assert.fail);
-  for (let i = 0; i < 19; i++) {
+  for (let i = 0; i < 20; i++) {
     const m = menu(data, "test", store.context("test"));
     const d = provider.choose(m);
     assert.deepEqual(d, mock(m));
@@ -65,7 +65,7 @@ test("mock déterministe, 18 jeux réels, séquences différentes et choix propr
     assert.equal("mergeGrowthPercent" in p.config.physics, p.game === "merge-arena");
     assert.equal("obstacleBarrierHP" in p.config.physics, p.game === "hellyeah");
     if (p.config.rhythmTrack) assert.ok(["walls-arpeggio", "neon-piano"].includes(p.config.rhythmTrack));
-    if (i === 18) assert.notEqual(p.seed, choice.seed);
+    if (i === 19) assert.notEqual(p.seed, choice.seed);
     games.add(p.game);
     store.save(p, "mock", data.engineVersion);
   }

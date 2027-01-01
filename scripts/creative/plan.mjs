@@ -4,6 +4,7 @@ import short from "../../examples/plinko-fullhd30.json" with { type: "json" };
 import long from "../../examples/plinko-65s.json" with { type: "json" };
 import { createRandom } from "../../src/core/random.js";
 import { httpError, limits } from "../jobs.mjs";
+import { swarmId } from "../../src/core/swarm-settings.js";
 
 // A small vocabulary keeps all public copy grounded in known mechanics.
 const scenes = {
@@ -16,6 +17,7 @@ const scenes = {
   hellyeah: "the breakable barriers", obstacle: "the ramps",
   knockout: "the shrinking arena", laser: "the sweeping laser",
   "merge-arena": "the matching levels", "trail-duel": "the rival trails",
+  [swarmId]: "the glowing rim",
 };
 const production = ["color-infection-v2", "color-infection", "triangles", "hellyeah"];
 const rotating = ["cascade", "spiral", "laser", "escape"];
@@ -43,7 +45,10 @@ function variant(data, mode, game, sequence, intense) {
   const pick = (min, max) => min + Math.floor(random() * (max - min + 1));
   const track = scriptedMotion ? data.tracks.toSorted((a, b) => a.voices - b.voices).at(intense ? -1 : 0) : null;
   const p = { ...base.physics, ballSize: pick(7, 10) };
-  if (scriptedMotion) {
+  if (id === swarmId) {
+    Object.assign(p, { count: 1, gravity: 0, speed: 1, ballSize: 20, elasticity: 1,
+      collisions: intense, swarmTarget: 50, swarmArcDegrees: intense ? 24 : 28 });
+  } else if (scriptedMotion) {
     p.count = track.voices;
     p.collisions = false;
   } else {
@@ -144,11 +149,12 @@ export function buildPlan(data, menu, decision, conceptId) {
   const game = config.game;
   const peak = menu.mode === "test" ? highlight(data.simulation(config), config.duration) : null;
   const name = title + " " + mood + " · " + gamesEN[game];
-  const visualHook = family(game) === "infection" ? "Which color will take over?" : {
+  const visualHook = game === swarmId ? "Hit the light. Make a ball!" :
+    family(game) === "infection" ? "Which color will take over?" : {
     follow: "Can you follow one ball?", count: "How many balls can you spot at the start?",
     compare: "What changes first?",
   }[hook];
-  const objective = "Watch " + scenes[game] + ".";
+  const objective = game === swarmId ? "Reach " + config.physics.swarmTarget + " balls." : "Watch " + scenes[game] + ".";
   return {
     schemaVersion: 1, conceptId, name, game, seed, mode: menu.mode, objective, visualHook,
     difficulty: option.difficulty, focusColor: color, expectedHighlight: peak,

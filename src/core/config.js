@@ -1,6 +1,7 @@
 import { buildCatalog } from "../catalog.js";
 import { normalizeSeed } from "./random.js";
 import { validateSchedule } from "./dynamic.js";
+import { swarmId, swarmRanges } from "./swarm-settings.js";
 
 export const games = buildCatalog(import.meta.glob("../games/*.js", { eager: true }));
 function webm(profile, width, height, fps, videoBitrate) {
@@ -26,6 +27,7 @@ export const extras = {
   mergeGrowthPercent: [1, 100], obstacleBarrierCount: [1, 12, 1],
   obstacleBarrierHP: [1, 100, 1], obstacleHpIncrease: [Number.MIN_VALUE, 20],
   obstacleRampCount: [1, 20, 1],
+  ...swarmRanges,
 };
 
 function check(ok, message) {
@@ -62,6 +64,8 @@ export function normalizeConfig(input) {
   for (const [k, limits] of Object.entries({ ...ranges, ...extras })) {
     if (Object.hasOwn(p, k)) number(p[k], k, limits);
   }
+  check(c.game === swarmId || !Object.keys(swarmRanges).some(k => Object.hasOwn(p, k)),
+    "Les réglages de population et d’arc sont réservés à Swarm Rush");
   check(!mode.competitive || p.count >= 2, "count minimum de 2 pour ce jeu");
   fields(c.visual, "visual", ["trails"]);
   check(typeof p.collisions === "boolean", "collisions doit être booléen");
@@ -113,6 +117,7 @@ export function captureConfig(engine, musicPreset, sample, profile = profiles[0]
   const physics = { collisions: s.collisions };
   if (s.schedule) physics.schedule=s.schedule;
   for (const k of [...Object.keys(ranges), ...Object.keys(extras)]) {
+    if (Object.hasOwn(swarmRanges, k) && engine.mode.id !== swarmId) continue;
     if (Object.hasOwn(s, k)) physics[k] = s[k];
   }
   return normalizeConfig({

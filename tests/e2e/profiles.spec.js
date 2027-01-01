@@ -6,7 +6,7 @@ test("migration v1, persistance du profil, refus de codec et reprise", async ({ 
   const legacy = structuredClone(example);
   delete legacy.export.profile;
   await page.goto("/");
-  await expect(page.locator(".game-item")).toHaveCount(18);
+  await expect(page.locator(".game-item")).toHaveCount(19);
   await page.evaluate(c => localStorage.setItem("bounce-lab.config.v1", JSON.stringify(c)), legacy);
   await page.reload();
   await expect(page.locator("#seed")).toHaveValue(example.seed);
@@ -40,7 +40,7 @@ test("migration v1, persistance du profil, refus de codec et reprise", async ({ 
 for (const id of ["sd30", "hd30", "fullhd30", "fullhd60"]) {
   test("décodage, cadence, cadrage et progression " + id, async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".game-item")).toHaveCount(18);
+    await expect(page.locator(".game-item")).toHaveCount(19);
     const result = await page.evaluate(async ({ id, example }) => {
       const { inspectVideo } = await import("/tests/decode.js");
       const { renderConfiguration } = await import("/src/core/recorder.js");

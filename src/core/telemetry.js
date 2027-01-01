@@ -1,4 +1,5 @@
 import { family, outcome } from "./outcome.js";
+import { swarmId } from "./swarm-settings.js";
 
 export const HZ = 120;
 
@@ -59,6 +60,9 @@ export function observe(e, seconds, emit = () => {}, sample) {
       bin.impacts++;
       event(ev.type, { ball: ev.ball?.id });
     }
+    if (ev.type === "spawn") {
+      event("spawn", { ball: ev.ball, parent: ev.parent, active: ev.population });
+    }
   };
   let end = null, invalid = false;
   while (tick < seconds * HZ) {
@@ -69,6 +73,11 @@ export function observe(e, seconds, emit = () => {}, sample) {
     tick++;
     e.update(1 / HZ);
     const before = changes;
+    for (let i = states.length; i < balls.length; i++) {
+      const b = balls[i];
+      states.push({ alive: b.alive, color: b.colorId, x: b.x, y: b.y });
+      if (b.alive) active++;
+    }
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i], s = states[i];
       if (!Number.isFinite(b.x + b.y + b.vx + b.vy + b.r) || b.r <= 0) invalid = true;
@@ -116,7 +125,7 @@ export function observe(e, seconds, emit = () => {}, sample) {
     } else if (!infection) {
       const next = objective(e, active);
       if (previous !== next) {
-        changes++;
+        changes += e.mode.id === swarmId ? Math.abs(next - previous) : 1;
         previous = next;
         event("progress", { value: next });
       }
@@ -147,9 +156,14 @@ export function observe(e, seconds, emit = () => {}, sample) {
       invalid = true;
       break;
     }
+    if (e.mode.id === swarmId && (e.swarm.finishedAt !== null || active >= e.swarm.target)) {
+      invalid = true;
+      break;
+    }
   }
   for (const b of bins) b.distance = Math.round(b.distance);
   return { kind, tick, end, invalid, active, colors, infections, eliminated, switches, changes,
     participants: balls.length, duel: infection ? duelMetrics(samples, end?.winner) : null,
+    ...(e.mode.id === swarmId && { spawned: balls.length - 1, target: e.swarm.target }),
     ...(e.timeline && { applied:e.applied }), impacts: e.impactCount, cells: cells.size, stillTicks: still, quietTicks: quiet, bins };
 }

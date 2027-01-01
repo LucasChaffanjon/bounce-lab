@@ -28,9 +28,9 @@ test("limites strictes et presets, aucun jeu sans fin ni paramètre arbitraire",
   }
 });
 
-test("familles réelles des 13 jeux à conclusion, quatre strates Color Infection et plancher garanti", () => {
+test("familles réelles des 14 jeux à conclusion, quatre strates Color Infection et plancher garanti", () => {
   const games = data.games.filter(g => family(g.id) !== "open");
-  assert.equal(games.length, 13);
+  assert.equal(games.length, 14);
   for (const { id } of games) {
     for (const s of options(data, { game: id }).strata) {
       assert.equal(s.config.game, id);

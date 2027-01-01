@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 import example from "../../examples/plinko.json" with { type: "json" };
 import { test, expect } from "@playwright/test";
 
-test("le studio sélectionne les 18 jeux et anime le canvas", async ({ page }) => {
+test("le studio sélectionne les 19 jeux et anime le canvas", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
   const games = page.locator(".game-item");
-  await expect(games).toHaveCount(18);
+  await expect(games).toHaveCount(19);
   await expect(page.locator("#canvas")).toBeVisible();
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 19; i++) {
     const item = games.nth(i);
     const title = await item.locator(".game-title").innerText();
     await item.click();
@@ -73,7 +73,7 @@ async function importConfig(page, config) {
 
 test("import, persistance, refus atomique et téléchargement JSON", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".game-item")).toHaveCount(18);
+  await expect(page.locator(".game-item")).toHaveCount(19);
   await importConfig(page, example);
   await expect(page.locator("#status")).toHaveText("Configuration importée.");
   await page.locator("#count").press("ArrowRight");
@@ -91,7 +91,7 @@ test("import, persistance, refus atomique et téléchargement JSON", async ({ pa
 
 test("un sample manquant reste signalé au rechargement", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".game-item")).toHaveCount(18);
+  await expect(page.locator(".game-item")).toHaveCount(19);
   const sample = { name: "absent.wav", sha256: "0".repeat(64) };
   await importConfig(page, { ...example, audio: { ...example.audio, audioMode: "sample", sample } });
   await expect(page.locator("#config-status")).toContainText("absent.wav");
@@ -105,7 +105,7 @@ test("un sample manquant reste signalé au rechargement", async ({ page }) => {
 for (const outcome of ["succès", "erreur", "annulation"]) {
   test("aperçu isolé pendant un export — " + outcome, async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator(".game-item")).toHaveCount(18);
+    await expect(page.locator(".game-item")).toHaveCount(19);
     await page.evaluate(async outcome => {
       const { Engine } = await import("/src/core/engine.js");
       const reset = Engine.prototype.reset;
@@ -160,7 +160,7 @@ for (const outcome of ["succès", "erreur", "annulation"]) {
 
 test("rendu interne sans clic avec partition et sample local", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".game-item")).toHaveCount(18);
+  await expect(page.locator(".game-item")).toHaveCount(19);
   const results = await page.evaluate(async config => {
     const { renderConfiguration } = await import("/src/core/recorder.js");
     const { sampleReference } = await import("/src/core/config.js");

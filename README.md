@@ -1,5 +1,29 @@
 # Bounce Lab Studio V2
 
+## Mission 012C — Swarm Rush
+
+Dans **Expérimental → Swarm Rush**, une balle rebondit dans une arène circulaire. À chaque nouveau contact avec l’arc lumineux mobile, une balle apparaît. Toutes les balles peuvent déclencher une naissance. Le compteur affiche la population actuelle et la cible. Une fois la cible atteinte, les balles continuent de bouger pendant trois secondes de célébration, puis l’aperçu s’arrête.
+
+Le Studio propose la vitesse, la taille et les collisions, ainsi que la largeur de l’arc (8 à 120°) et la population cible (2 à 64, 50 par défaut). Le rayon des balles dans l’arène vaut 40 % du réglage de taille pour garder de la place à pleine population. Les traînées peuvent être masquées. La première trajectoire est orientée de manière à montrer une naissance dès le premier rebond. Le mouvement de l’arc et les trajectoires restent déterministes à 120 Hz.
+
+Depuis le dossier principal, ouvrir le Studio du worktree sur un port dédié. Les dépendances peuvent être réinstallées depuis le cache npm local si nécessaire.
+
+```powershell
+Set-Location .worktrees/swarm-rush
+npm.cmd ci --offline --no-audit --no-fund
+npm.cmd run dev -- --port 5191 --strictPort
+```
+
+Ouvrir `http://127.0.0.1:5191`, choisir **Importer une configuration JSON**, sélectionner [examples/swarm-rush.json](examples/swarm-rush.json), puis cliquer sur **Démarrer**. La démo à collisions activées, seed `swarm-studio-10`, passe de 1 à 2 balles à 0,708 s, atteint 10 balles à 31,092 s et 50 au tick 7 998 (66,650 s). Les dix dernières balles apparaissent en 2,55 s. La durée d’export configurée de 70 s laisse au moins trois secondes après la conclusion.
+
+La télémétrie relève le parent, la nouvelle balle, la population et le tick de chaque naissance. La recherche de seeds sait faire varier le réglage de vitesse, la taille, les collisions, la largeur de l’arc et la cible. Le test Playwright de Swarm Rush vérifie le worker, la parité Node et Edge et une célébration sur un export court.
+
+```powershell
+npm.cmd test
+npm.cmd run test:e2e -- tests/e2e/swarm-rush.spec.js
+npm.cmd run build
+```
+
 ## V2.11 — démarrage Windows
 
 Dans PowerShell, depuis le projet, lancez `npm.cmd run token:save` si le token Factory est absent ou doit être remplacé. Saisissez le token utilisé dans n8n à l’invite masquée et validez avec Entrée. Échap annule. Windows protège le fichier par DPAPI pour votre compte.
@@ -253,7 +277,7 @@ Le workflow et le script fournis exigent la fenêtre éditoriale standard. Les r
 
 Le contrat historique `{"mode":"test"}` garde son aperçu de 5 s. Pour préserver les clients V2.6 qui exigent 65 s exactement, `{"mode":"production"}` sans `search:true` rend un **aperçu de compatibilité** marqué `preview:true`. Il recherche en interne une conclusion réelle de Color Infection V2 entre 57 et 62 s (100 candidats, 20 s maximum). Cet aperçu ne satisfait pas le minimum de partie de 65 s et ne doit pas être publié. Utiliser le nouveau workflow pour la production. Les exports libres du Studio, de la CLI et de `/jobs` sans association restent des outils manuels sans garantie de conclusion.
 
-- `npm.cmd run test:intelligence` teste le classement, les erreurs, les workers, l’API et le workflow. Les contrôles unitaires des 18 modes font aussi partie de `npm.cmd run test:all`.
+- `npm.cmd run test:intelligence` teste le classement, les erreurs, les workers, l’API et le workflow. Les contrôles unitaires des 19 modes font aussi partie de `npm.cmd run test:all`.
 - `npm.cmd run benchmark:search` compare 25, 100 et 500 simulations, sans rendu, avec relevés CPU et RSS dans `renders/mission-008/`.
 - `npm.cmd run test:intelligence:render` produit trois MP4 réels en mock, sous réserve de trouver des parties admissibles. Ce test utilise la base persistante et crée des médias locaux. Une absence de candidat est un échec explicite, sans vidéo de substitution.
 
@@ -285,7 +309,7 @@ L’en-tête `Authorization` doit contenir `Bearer`, une espace puis le jeton su
 | Méthode et route | Réponse |
 |---|---|
 | GET /health | 200 avec status ok, témoin de disponibilité du service HTTP |
-| GET /games | 200, tableau des 18 jeux avec identifiant, nom et caractéristiques |
+| GET /games | 200, tableau des 19 jeux avec identifiant, nom et caractéristiques |
 | GET /profiles | 200, tableau des quatre blocs export compatibles |
 | POST /creative/plan | 200, CreativePlan v1 pour test ou production, sans lancer de rendu |
 | POST /jobs | 202, travail avec id UUID, status queued et en-tête Location |
@@ -374,7 +398,7 @@ Répéter uniquement le GET jusqu’à `completed` ou `failed`. L’en-tête de 
 | config | Configuration complète du Studio v1, seule partie à transmettre dans le corps de POST /jobs |
 | tiktok.title, tiktok.description, tiktok.hashtags | Suggestions éditoriales non publiées, sans prédiction d’audience |
 
-Le module `scripts/creative/plan.mjs` combine le catalogue chargé par Vite, les exemples Plinko et deux variantes par jeu. Les 18 modes participent aux essais courts. La production intelligente sélectionne uniquement des jeux avec une fin. La séquence SQLite est réservée avant chaque consultation. Une demande échouée peut laisser un numéro inutilisé.
+Le module `scripts/creative/plan.mjs` combine le catalogue chargé par Vite, les exemples Plinko et deux variantes par jeu. Les 19 modes participent aux essais courts. La production intelligente sélectionne uniquement des jeux avec une fin. La séquence SQLite est réservée avant chaque consultation. Une demande échouée peut laisser un numéro inutilisé.
 
 Chaque option associe seed, difficulté et réglages physiques. Rotation pour les anneaux et le laser, croissance pour Grow, fusion pour Merge Arena et barrières réglables pour Hell Yeah v2. Les modes scénarisés utilisent les voix des deux partitions locales identifiées comme originales, `walls-arpeggio` et `neon-piano`. Vérifier les droits avant toute diffusion. Sons synthétiques ou silence, aucun sample ni téléchargement. Les couleurs viennent des balles réellement initialisées. Le choix de couleur sert de repère éditorial. Le moteur conserve sa palette. Les textes et la difficulté sont des métadonnées, sans incrustation ni changement de règles.
 
@@ -584,7 +608,7 @@ Pour annuler, appeler `controller.abort()` avant la résolution. L’annulation 
 
 Après `npm ci`, lancer les commandes depuis la racine du dépôt.
 
-- `npm test` exécute Vitest sur le catalogue et les 18 jeux. Chaque simulation dure 1 200 pas à 120 Hz avec un Canvas simulé, puis le moteur est réinitialisé.
+- `npm test` exécute Vitest sur le catalogue et les 19 jeux. Chaque simulation dure 1 200 pas à 120 Hz avec un Canvas simulé, puis le moteur est réinitialisé.
 - `npm run test:e2e` lance Playwright sur le port 5187. Les tests couvrent les 18 sélections, la lecture, la pause, la seed, la copie simulée et les configurations JSON, le rechargement et l’isolation des exports en cas de succès, panne et annulation. Le rendu nécessite les encodeurs VP8 et Opus.
 - `npm run test:all` enchaîne les deux suites.
 - `npm run build` vérifie la compilation de production.

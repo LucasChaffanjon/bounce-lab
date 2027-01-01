@@ -44,7 +44,7 @@ test("santé publique, catalogue, profils et authentification", async t => {
     assert.equal((await request(path, { headers: {} })).status, 401);
   }
   assert.equal((await post(config, { authorization: "Bearer " + randomBytes(32).toString("hex") })).status, 401);
-  assert.equal((await (await request("/games")).json()).length, 18);
+  assert.equal((await (await request("/games")).json()).length, 19);
   assert.equal((await (await request("/profiles")).json()).length, 4);
   assert.equal((await request("/jobs/" + "0".repeat(36))).status, 404);
 });

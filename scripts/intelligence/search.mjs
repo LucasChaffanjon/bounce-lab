@@ -1,6 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { createRandom } from "../../src/core/random.js";
 import { family } from "../../src/core/outcome.js";
+import { swarmId } from "../../src/core/swarm-settings.js";
 import { httpError } from "../jobs.mjs";
 
 export const budgets = Object.freeze({ quick: 25, standard: 100, deep: 500 });
@@ -27,7 +28,9 @@ export function settings(input, seed) {
 
 export function validateParameters(game, parameters) {
   if (parameters === undefined) return;
-  const keys = ["count", "speed", "gravity", "elasticity"];
+  const keys = game === swarmId
+    ? ["speed", "ballSize", "collisions", "swarmTarget", "swarmArcDegrees"]
+    : ["count", "speed", "gravity", "elasticity"];
   if (family(game) === "infection") keys.push("ballSize", "collisions");
   if (["cascade", "spiral", "laser", "escape"].includes(game)) keys.push("rotation");
   if (game === "hellyeah") keys.push("obstacleBarrierCount", "obstacleBarrierHP", "obstacleRampCount", "obstacleHpIncrease");
@@ -42,7 +45,13 @@ export function candidate(base, options, index) {
   const rand = createRandom(c.seed, "search-v1");
   const pick = a => a[Math.floor(rand() * a.length)];
   const p = c.physics;
-  if (family(c.game) === "infection") {
+  if (c.game === swarmId) {
+    p.speed = pick([0.8, 0.9, 1, 1.1, 1.2]);
+    p.ballSize = pick([16, 18, 20, 24]);
+    p.collisions = pick([true, true, false]);
+    p.swarmTarget = pick([40, 50, 50, 60]);
+    p.swarmArcDegrees = pick([24, 28, 32, 36, 40]);
+  } else if (family(c.game) === "infection") {
     const v2 = c.game === "color-infection-v2";
     p.count = v2 ? pick([6, 7, 8, 9]) : pick([5, 6, 7, 8, 9]);
     p.speed = v2 ? pick([0.2, 0.3, 0.3, 0.4]) : 0.2;
